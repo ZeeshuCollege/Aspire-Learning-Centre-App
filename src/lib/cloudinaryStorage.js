@@ -10,7 +10,7 @@ import { Browser } from '@capacitor/browser';
 import { resolveApiBase } from './apiBase';
 
 export const CLOUDINARY_CONFIG = {
-  cloudName: (import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || 'fgnwkvvn').trim(),
+  cloudName: (import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || '').trim(),
   apiBase: resolveApiBase(import.meta.env.VITE_CLOUDINARY_API_BASE, '/api/cloudinary'),
   baseFolder: (import.meta.env.VITE_CLOUDINARY_BASE_FOLDER || 'aspire').trim()
 };
