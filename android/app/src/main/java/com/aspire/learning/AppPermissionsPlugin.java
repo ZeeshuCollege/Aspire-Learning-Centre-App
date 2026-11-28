@@ -143,6 +143,7 @@ public class AppPermissionsPlugin extends Plugin {
             intent.setFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
             intent.putExtra("from_notification", true);
             intent.putExtra("notice_id", call.getString("id", ""));
+            intent.putExtra("notice_category", call.getString("category", "General"));
 
             int pendingFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -182,6 +183,30 @@ public class AppPermissionsPlugin extends Plugin {
             call.resolve(ret);
         } catch (Exception e) {
             call.reject("Failed to display system notification: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    protected void handleOnNewIntent(android.content.Intent intent) {
+        super.handleOnNewIntent(intent);
+        dispatchNotificationIntent(intent);
+    }
+
+    private void dispatchNotificationIntent(android.content.Intent intent) {
+        if (intent == null || !intent.getBooleanExtra("from_notification", false)) {
+            return;
+        }
+        String noticeId = intent.getStringExtra("notice_id");
+        String category = intent.getStringExtra("notice_category");
+        intent.removeExtra("from_notification");
+
+        if (getBridge() != null) {
+            JSObject data = new JSObject();
+            data.put("noticeId", noticeId != null ? noticeId : "");
+            data.put("category", category != null ? category : "General");
+            JSObject detail = new JSObject();
+            detail.put("data", data);
+            getBridge().triggerWindowJSEvent("aspire:open-notifications", detail.toString());
         }
     }
 }

@@ -203,7 +203,7 @@ export default function NotificationsModal({ isOpen, onClose, notices = [], onMa
               return (
                 <div
                   key={notice.id}
-                  onClick={() => onNoticeClick && onNoticeClick(notice.id)}
+                  onClick={() => onNoticeClick && onNoticeClick(notice.id, notice)}
                   style={{
                     flexShrink: 0,
                     background: notice.read ? 'var(--surface)' : 'var(--accent-50)',
@@ -279,11 +279,16 @@ export default function NotificationsModal({ isOpen, onClose, notices = [], onMa
 
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
                       <span>{notice.date}</span>
-                      {notice.priority === 'high' && (
-                        <span style={{ color: 'var(--danger)', fontWeight: 700, fontSize: '10px', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                          <AlertTriangle size={11} /> Urgent
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {notice.priority === 'high' && (
+                          <span style={{ color: 'var(--danger)', fontWeight: 700, fontSize: '10px', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                            <AlertTriangle size={11} /> Urgent
+                          </span>
+                        )}
+                        <span style={{ color: 'var(--accent-600)', fontWeight: 700, fontSize: '10.5px' }}>
+                          Open section →
                         </span>
-                      )}
+                      </div>
                     </div>
                   </div>
                 </div>

@@ -22,12 +22,22 @@ try {
  * On Android: Uses AppPermissionsPlugin NotificationCompat with HIGH importance channel for a heads-up banner pop-up.
  * On Browser: Uses HTML5 Notification API.
  */
-export async function sendSystemNotification({ title, message, body, id }) {
+export async function sendSystemNotification({ title, message, body, id, category }) {
   const notifTitle = title || '📢 Aspire Learning Centre';
   const notifMessage = message || body || 'New notice posted by Aspire Learning Centre';
+  const rawId = id ? String(id) : String(Date.now());
   const notifId = id
-    ? (typeof id === 'number' ? id : Math.abs(String(id).split('').reduce((a, b) => (a << 5) - a + b.charCodeAt(0), 0)))
+    ? (typeof id === 'number' ? id : Math.abs(rawId.split('').reduce((a, b) => (a << 5) - a + b.charCodeAt(0), 0)))
     : Date.now();
+  const notifCategory = category || 'General';
+
+  const triggerOpen = () => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('aspire:open-notifications', {
+        detail: { data: { noticeId: rawId, category: notifCategory } }
+      }));
+    }
+  };
 
   // 1. Android Native via Capacitor bridge
   if (Capacitor.isNativePlatform()) {
@@ -36,7 +46,8 @@ export async function sendSystemNotification({ title, message, body, id }) {
         title: notifTitle,
         message: notifMessage,
         body: notifMessage,
-        id: notifId
+        id: rawId,
+        category: notifCategory
       });
       return res;
     } catch (err) {
@@ -58,16 +69,22 @@ export async function sendSystemNotification({ title, message, body, id }) {
         notif.onclick = () => {
           window.focus();
           notif.close();
+          triggerOpen();
         };
         return { success: true };
       } else if (Notification.permission !== 'denied') {
         const perm = await Notification.requestPermission();
         if (perm === 'granted') {
-          new Notification(notifTitle, {
+          const notif = new Notification(notifTitle, {
             body: notifMessage,
             icon: '/favicon.ico',
             tag: String(notifId)
           });
+          notif.onclick = () => {
+            window.focus();
+            notif.close();
+            triggerOpen();
+          };
           return { success: true };
         }
       }

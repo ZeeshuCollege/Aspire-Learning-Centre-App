@@ -141,12 +141,25 @@ export default function App() {
     };
   }, []);
 
+  const navigateToNoticeRef = useRef(null);
+
   useEffect(() => {
     const handleOpenLegal = (e) => {
       setGlobalLegalTab(e.detail?.tab || 'privacy');
       setIsGlobalLegalOpen(true);
     };
-    const handleOpenNotifs = () => {
+    const handleOpenNotifs = (e) => {
+      const notifData = e?.detail?.data;
+      if (notifData && (notifData.category || notifData.noticeId)) {
+        if (notifData.noticeId) {
+          setNotices(prev => prev.map(n => n.id === notifData.noticeId ? ({ ...n, read: true }) : n));
+        }
+        loadDatabaseFromSupabase().catch(() => {});
+        if (typeof navigateToNoticeRef.current === 'function') {
+          navigateToNoticeRef.current(notifData);
+          return;
+        }
+      }
       setIsNotificationsOpen(true);
     };
     window.addEventListener('aspire:open-legal', handleOpenLegal);
@@ -256,7 +269,8 @@ export default function App() {
       sendSystemNotification({
         title: pushNotification?.title || pushNotification?.data?.title || '📢 Aspire Learning Centre',
         message: pushNotification?.body || pushNotification?.data?.message || 'New notification received.',
-        id: pushNotification?.data?.noticeId || Date.now()
+        id: pushNotification?.data?.noticeId || Date.now(),
+        category: pushNotification?.data?.category || 'General'
       });
     });
     syncFcmTokenWithUser(activeUser, currentRole);
@@ -388,8 +402,71 @@ export default function App() {
     setNotices(prev => prev.map(n => ({ ...n, read: true })));
   };
 
-  const handleNoticeClick = (id) => {
+  const navigateToNoticeSection = (noticeOrData, roleOverride) => {
+    const role = roleOverride || currentRole || localStorage.getItem('aspire_user_role') || 'student';
+    const rawCat = String(noticeOrData?.category || '').trim().toLowerCase();
+    setShowOpeningScreen(false);
+    setIsNotificationsOpen(false);
+
+    if (role === 'student') {
+      if (rawCat === 'test' || rawCat === 'exam' || rawCat === 'marks') {
+        handleTabChange('tests');
+      } else if (rawCat === 'material' || rawCat === 'solution') {
+        handleTabChange('materials');
+      } else if (rawCat === 'timetable') {
+        setClassesSubTab('schedule');
+        handleTabChange('classes');
+      } else if (rawCat === 'attendance') {
+        setClassesSubTab('attendance');
+        handleTabChange('classes');
+      } else {
+        handleTabChange('home');
+      }
+      return;
+    }
+
+    if (role === 'parent') {
+      if (rawCat === 'attendance') {
+        handleTabChange('child');
+      } else if (rawCat === 'test' || rawCat === 'exam' || rawCat === 'marks') {
+        handleTabChange('performance');
+      } else if (rawCat === 'fee') {
+        handleTabChange('fees');
+      } else {
+        handleTabChange('home');
+      }
+      return;
+    }
+
+    if (role === 'teacher') {
+      if (rawCat === 'test' || rawCat === 'exam' || rawCat === 'attendance') {
+        handleTabChange('batches');
+      } else if (rawCat === 'marks') {
+        handleTabChange('performance');
+      } else {
+        handleTabChange('home');
+      }
+      return;
+    }
+
+    if (role === 'admin') {
+      handleTabChange('home');
+      window.dispatchEvent(new CustomEvent('aspire:admin-open-section', {
+        detail: { category: noticeOrData?.category || 'General' }
+      }));
+    }
+  };
+
+  navigateToNoticeRef.current = navigateToNoticeSection;
+
+  const handleNoticeClick = (id, noticeObj) => {
+    const targetNotice = noticeObj || notices.find(n => n.id === id);
     setNotices(prev => prev.map(n => n.id === id ? ({ ...n, read: true }) : n));
+    if (targetNotice) {
+      navigateToNoticeSection(targetNotice);
+    } else {
+      setIsNotificationsOpen(false);
+    }
   };
 
   // Teacher submits attendance → generate targeted live notifications for respective parents & students
@@ -486,14 +563,16 @@ export default function App() {
           sendSystemNotification({
             title: `📢 ${notice.title || 'Aspire Notice'}`,
             message: notice.message || 'New announcement posted by Institute Admin.',
-            id: notice.id
+            id: notice.id,
+            category: notice.category
           });
         }
       } catch (e) {
         sendSystemNotification({
           title: `📢 ${notice.title || 'Aspire Notice'}`,
           message: notice.message || 'New announcement posted by Institute Admin.',
-          id: notice.id
+          id: notice.id,
+          category: notice.category
         });
       }
     };

@@ -675,6 +675,27 @@ export default function AdminMobileDashboard({
     showFeesModal, showPerformanceModal
   ]);
 
+  useEffect(() => {
+    const handleAdminSectionJump = (e) => {
+      const cat = String(e.detail?.category || '').trim().toLowerCase();
+      if (cat === 'material' || cat === 'solution' || cat === 'test' || cat === 'exam') {
+        setShowStudyAndTestModal(true);
+      } else if (cat === 'timetable') {
+        setShowTimetableModal(true);
+      } else if (cat === 'attendance') {
+        setShowAttendanceModal(true);
+      } else if (cat === 'marks') {
+        setShowMarksModal(true);
+      } else if (cat === 'fee') {
+        setShowFeesModal(true);
+      } else {
+        setShowNoticesModal(true);
+      }
+    };
+    window.addEventListener('aspire:admin-open-section', handleAdminSectionJump);
+    return () => window.removeEventListener('aspire:admin-open-section', handleAdminSectionJump);
+  }, []);
+
   const handleCloseAddUserModal = () => {
     setIsUserModalClosing(true);
     setTimeout(() => {

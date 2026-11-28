@@ -78,9 +78,11 @@ export async function initFcmPushNotifications(user, role, onForegroundNotificat
         }
       });
 
-      PushNotifications.addListener('pushNotificationActionPerformed', () => {
+      PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('aspire:open-notifications'));
+          window.dispatchEvent(new CustomEvent('aspire:open-notifications', {
+            detail: { data: action?.notification?.data || null }
+          }));
         }
       });
     }
