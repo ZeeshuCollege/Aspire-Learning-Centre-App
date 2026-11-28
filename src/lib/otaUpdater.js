@@ -5,7 +5,7 @@ const OtaUpdater = registerPlugin('OtaUpdater');
 
 const SUPABASE_BASE = (
   import.meta.env.VITE_SUPABASE_URL ||
-  'https://wandukvjtpvgvqhknqqm.supabase.co'
+  'https://bjueeqzxksechmzxzsqv.supabase.co'
 ).replace(/\/$/, '');
 
 const OTA_MANIFEST_URL = `${SUPABASE_BASE}/storage/v1/object/public/app-ota/latest.json`;
