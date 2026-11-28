@@ -26,9 +26,10 @@ import { getStoredStudents } from './lib/userAuthStore';
 import { useDataSync } from './lib/syncEvents';
 import { openDocumentExternally } from './lib/cloudinaryStorage';
 import { loadDatabaseFromSupabase } from './lib/supabaseStorage';
+import { checkAndApplyOtaUpdate } from './lib/otaUpdater';
 import { initFcmPushNotifications, syncFcmTokenWithUser } from './lib/fcmClient';
 import { registerServiceWorker, syncWebPushSubscription } from './lib/webPushClient';
-import { isNoticeForUser, resolveParentChildInfo } from './lib/noticeUtils';
+import { isNoticeForUser } from './lib/noticeUtils';
 
 // Student Views
 import StudentHome from './components/student/StudentHome';
@@ -45,12 +46,6 @@ import MyBatches from './components/teacher/MyBatches';
 import CreateTestModal from './components/teacher/CreateTestModal';
 import TeacherPerformance from './components/teacher/TeacherPerformance';
 
-// Parent Views
-import ParentHome from './components/parent/ParentHome';
-import AttendanceCalendar from './components/parent/AttendanceCalendar';
-import ParentPerformance from './components/parent/ParentPerformance';
-import ParentFees from './components/parent/ParentFees';
-
 // Admin View (100% Mobile)
 import AdminMobileDashboard from './components/admin/AdminMobileDashboard';
 import AdminStudyAndTestMaterialModal from './components/admin/AdminStudyAndTestMaterialModal';
@@ -60,7 +55,9 @@ export default function App() {
   useSystemNavigation();
   const [currentRole, setCurrentRole] = useState(() => {
     try {
-      return localStorage.getItem('aspire_user_role') || 'admin';
+      const saved = localStorage.getItem('aspire_user_role');
+      if (!saved || saved === 'parent') return 'admin';
+      return saved;
     } catch (e) {
       return 'admin';
     }
@@ -103,6 +100,43 @@ export default function App() {
   const [isPermissionsOpen, setIsPermissionsOpen] = useState(false);
   const [isGlobalLegalOpen, setIsGlobalLegalOpen] = useState(false);
   const [globalLegalTab, setGlobalLegalTab] = useState('privacy');
+  const [otaStatusMessage, setOtaStatusMessage] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const runOtaCheck = () => {
+      checkAndApplyOtaUpdate({
+        onStatus: (stage) => {
+          if (!active) return;
+          if (stage === 'downloading') {
+            setOtaStatusMessage('Downloading app update...');
+          } else if (stage === 'applied') {
+            setOtaStatusMessage('Applying update...');
+          }
+        }
+      }).finally(() => {
+        if (active) {
+          setTimeout(() => setOtaStatusMessage(''), 2500);
+        }
+      });
+    };
+
+    const initTimer = setTimeout(runOtaCheck, 1200);
+    let capOtaListener = null;
+    try {
+      capOtaListener = CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) runOtaCheck();
+      });
+    } catch {}
+
+    return () => {
+      active = false;
+      clearTimeout(initTimer);
+      if (capOtaListener && typeof capOtaListener.then === 'function') {
+        capOtaListener.then((h) => h?.remove?.()).catch(() => {});
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -230,11 +264,12 @@ export default function App() {
   const [showOpeningScreen, setShowOpeningScreen] = useState(true);
   const [isLandingFade, setIsLandingFade] = useState(false);
 
-  // Profile loading & saving helper for Students, Teachers & Parents
+  // Profile loading & saving helper for Students, Teachers & Admin
   const getUserForRole = (role) => {
-    const base = mockUsers[role] || mockUsers.admin;
+    const safeRole = role === 'parent' ? 'student' : role;
+    const base = mockUsers[safeRole] || mockUsers.admin;
     try {
-      const saved = localStorage.getItem(`aspire_${role}_profile`);
+      const saved = localStorage.getItem(`aspire_${safeRole}_profile`);
       if (saved) {
         const parsed = JSON.parse(saved);
         return {
@@ -254,7 +289,8 @@ export default function App() {
     try {
       const savedAuth = localStorage.getItem('aspire_is_logged_in');
       if (savedAuth === 'true') {
-        const savedRole = localStorage.getItem('aspire_user_role') || 'admin';
+        const rawRole = localStorage.getItem('aspire_user_role') || 'admin';
+        const savedRole = rawRole === 'parent' ? 'student' : rawRole;
         return getUserForRole(savedRole);
       }
     } catch (e) {}
@@ -291,15 +327,7 @@ export default function App() {
   // Register & synchronize device FCM push token with active user role/course
   useEffect(() => {
     if (!isLoggedIn) return;
-    const rawUser = currentUser || getUserForRole(currentRole);
-    const activeUser = currentRole === 'parent'
-      ? {
-          ...rawUser,
-          linkedChild: rawUser?.linkedChild?.course
-            ? rawUser.linkedChild
-            : { ...(rawUser?.linkedChild || {}), ...resolveParentChildInfo(rawUser) }
-        }
-      : rawUser;
+    const activeUser = currentUser || getUserForRole(currentRole);
     initFcmPushNotifications(activeUser, currentRole, (pushNotification) => {
       loadDatabaseFromSupabase()
         .then((res) => {
@@ -361,19 +389,6 @@ export default function App() {
       return;
     }
 
-    if (role === 'parent') {
-      if (rawCat === 'attendance') {
-        handleTabChange('child');
-      } else if (rawCat === 'test' || rawCat === 'exam' || rawCat === 'marks') {
-        handleTabChange('performance');
-      } else if (rawCat === 'fee') {
-        handleTabChange('fees');
-      } else {
-        handleTabChange('home');
-      }
-      return;
-    }
-
     if (role === 'teacher') {
       if (rawCat === 'test' || rawCat === 'exam' || rawCat === 'attendance') {
         handleTabChange('batches');
@@ -407,7 +422,7 @@ export default function App() {
     }
   };
 
-  // Teacher submits attendance → generate targeted live notifications for respective parents & students
+  // Teacher submits attendance → generate targeted live notifications for respective students
   const handleAttendanceSubmit = ({ batchName, subject, time, students }) => {
     const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
     const storedStudents = getStoredStudents();
@@ -419,11 +434,11 @@ export default function App() {
         id: `att-${s.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title: isAbsent ? `⚠️ Attendance Alert: ${s.name} Absent` : `✅ Attendance: ${s.name} Present`,
         message: isAbsent
-          ? `Parent Alert: ${s.name} was marked ABSENT for today's ${time} ${subject} class (${batchName}). Please contact institute if this is an error.`
+          ? `Attendance Alert: ${s.name} was marked ABSENT for today's ${time} ${subject} class (${batchName}). Please contact institute if this is an error.`
           : `${s.name} attended today's ${time} ${subject} class (${batchName}). Marked by faculty.`,
         category: 'Attendance',
         courses: studentCourse ? [studentCourse] : ['All Courses'],
-        targetRoles: ['student', 'parent'],
+        targetRoles: ['student'],
         targetStudentId: s.id,
         targetStudentName: s.name,
         targetStudentEmail: s.email || matched?.email,
@@ -453,7 +468,7 @@ export default function App() {
           message: `Attendance status for ${matched?.name || `student #${studentId}`} was updated to ${newStatus} by Institute Admin.`,
           category: 'Attendance',
           courses: matched?.course ? [matched.course] : ['All Courses'],
-          targetRoles: ['student', 'parent'],
+          targetRoles: ['student'],
           targetStudentId: studentId,
           targetStudentName: matched?.name,
           targetStudentEmail: matched?.email,
@@ -762,24 +777,6 @@ export default function App() {
       rollNumber: userAuth.rollNumber || base.rollNumber,
       avatar: userAvatar
     };
-    if (matched.role === 'parent') {
-      const childInfo = resolveParentChildInfo(matched);
-      if (childInfo.id || childInfo.name || childInfo.email || childInfo.course) {
-        matched.linkedChild = {
-          ...(matched.linkedChild || {}),
-          ...(childInfo.id ? { id: childInfo.id } : {}),
-          ...(childInfo.name ? { name: matched.linkedChildName || matched.linkedChild?.name || childInfo.name } : {}),
-          ...(childInfo.email ? { email: childInfo.email } : {}),
-          ...(childInfo.course ? { course: childInfo.course, class: childInfo.course } : {})
-        };
-        if (childInfo.course) {
-          matched.course = matched.course || childInfo.course;
-          try {
-            localStorage.setItem('aspire_parent_child_course', childInfo.course);
-          } catch {}
-        }
-      }
-    }
     if (matched.course) {
       try {
         localStorage.setItem('aspire_user_course', matched.course);
@@ -939,54 +936,7 @@ export default function App() {
     }
   ];
 
-  // Parent Screens (5 Tabs matching BottomNav)
-  const parentTabs = [
-    {
-      id: 'home',
-      component: (
-        <ParentHome
-          user={currentUser || mockUsers.parent}
-          onNavigate={handleTabChange}
-          onOpenTestPaper={handleOpenExternalDoc}
-          notices={visibleNotices}
-          onNoticeClick={handleNoticeClick}
-          onOpenNotifications={() => setIsNotificationsOpen(true)}
-        />
-      )
-    },
-    {
-      id: 'child',
-      component: (
-        <AttendanceCalendar />
-      )
-    },
-    {
-      id: 'performance',
-      component: (
-        <ParentPerformance onOpenTestPaper={handleOpenExternalDoc} />
-      )
-    },
-    {
-      id: 'fees',
-      component: (
-        <ParentFees />
-      )
-    },
-    {
-      id: 'profile',
-      component: (
-        <StudentProfile
-          user={currentUser || mockUsers.parent}
-          onLogout={handleLogout}
-          onUpdateAvatar={handleUpdateAvatar}
-          onUpdateUser={handleUpdateUser}
-          onOpenPermissions={() => setIsPermissionsOpen(true)}
-        />
-      )
-    }
-  ];
-
-  // Mobile Application Layout for all 4 roles (Student, Teacher, Parent, Admin)
+  // Mobile Application Layout for all active roles (Student, Teacher, Admin)
   return (
     <div className="mobile-app-wrapper">
       {/* Sleek Top Loading Bar for smooth function transitions */}
@@ -1023,16 +973,6 @@ export default function App() {
               tabs={teacherTabs}
               onNavigate={handleTabChange}
               roleKey="teacher"
-            />
-          )}
-
-          {/* PARENT SCREENS */}
-          {currentRole === 'parent' && (
-            <ScreenSlider
-              activeTab={activeTab}
-              tabs={parentTabs}
-              onNavigate={handleTabChange}
-              roleKey="parent"
             />
           )}
 
@@ -1109,7 +1049,7 @@ export default function App() {
       )}
 
       {/* Back to Exit Toast Banner */}
-      {backToastMessage && (
+      {(otaStatusMessage || backToastMessage) && (
         <div
           style={{
             position: 'fixed',
@@ -1135,7 +1075,7 @@ export default function App() {
             whiteSpace: 'nowrap'
           }}
         >
-          <span>{backToastMessage}</span>
+          <span>{otaStatusMessage || backToastMessage}</span>
         </div>
       )}
 

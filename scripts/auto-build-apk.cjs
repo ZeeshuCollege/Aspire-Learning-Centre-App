@@ -7,6 +7,7 @@ const androidDir = path.join(rootDir, 'android');
 const apkSource = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 const rootApk = path.join(rootDir, 'AspireLearning.apk');
 const publicApk = path.join(rootDir, 'public', 'AspireLearning.apk');
+const buildStampFile = path.join(rootDir, 'src', 'lib', 'otaBuildStamp.json');
 
 function runCommand(cmd, cwd = rootDir) {
   console.log(`\x1b[36m▶ Running: ${cmd}\x1b[0m`);
@@ -20,6 +21,9 @@ function buildApk() {
   console.log('\x1b[33m========================================\x1b[0m\n');
 
   try {
+    // 0. Stamp APK build timestamp so bundled APK doesn't re-download older OTA bundles
+    fs.writeFileSync(buildStampFile, JSON.stringify({ builtAt: Date.now() }, null, 2) + '\n', 'utf8');
+
     // 1. Build web bundle
     runCommand('npx vite build', rootDir);
 

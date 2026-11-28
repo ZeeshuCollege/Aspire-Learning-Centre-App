@@ -55,7 +55,6 @@ export default function AdminUserDetailsModal({
 
   // Determine user role and styling
   const isStudent = userType === 'student';
-  const isParent = userType === 'parent';
   const isTeacher = userType === 'teacher' || userType === 'faculty';
 
   // Role metadata
@@ -69,15 +68,6 @@ export default function AdminUserDetailsModal({
       icon: GraduationCap,
       avatarGradient: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)'
     },
-    parent: {
-      title: 'Parent Details',
-      badge: 'GUARDIAN',
-      color: '#059669',
-      bgLight: '#ecfdf5',
-      borderLight: '#a7f3d0',
-      icon: Users,
-      avatarGradient: 'linear-gradient(135deg, #10b981 0%, #047857 100%)'
-    },
     teacher: {
       title: 'Faculty Details',
       badge: 'FACULTY',
@@ -87,7 +77,7 @@ export default function AdminUserDetailsModal({
       icon: BookOpen,
       avatarGradient: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)'
     }
-  }[isStudent ? 'student' : isParent ? 'parent' : 'teacher'];
+  }[isStudent ? 'student' : 'teacher'];
 
   // Retrieve password if available
   const storedPassword = userData.password || getUserPassword(userData.email);
@@ -273,11 +263,6 @@ export default function AdminUserDetailsModal({
                 {isStudent && (
                   <span>
                     Roll #{userData.roll || userData.rollNumber || 'N/A'} • <strong style={{ color: roleConfig.color }}>{userData.course || 'General'}</strong>
-                  </span>
-                )}
-                {isParent && (
-                  <span>
-                    Guardian of <strong style={{ color: roleConfig.color }}>{userData.linkedChildName || 'Student'}</strong>
                   </span>
                 )}
                 {isTeacher && (
@@ -798,130 +783,11 @@ export default function AdminUserDetailsModal({
                       </a>
                     )}
                   </div>
-
-                  {onSwitchUser && (
-                    <button
-                      onClick={() => onSwitchUser('parent', {
-                        id: userData.parentId || `p-${userData.id}`,
-                        name: userData.parentName,
-                        phone: userData.parentPhone || '',
-                        email: userData.parentEmail || '',
-                        linkedChildName: userData.name,
-                        linkedChildRoll: userData.roll,
-                        linkedChildCourse: userData.course,
-                        status: 'Active'
-                      })}
-                      style={{
-                        padding: '8px 10px',
-                        background: '#f0fdf4',
-                        border: '1px solid #bbf7d0',
-                        borderRadius: '8px',
-                        color: '#15803d',
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        cursor: 'pointer',
-                        marginTop: '4px'
-                      }}
-                    >
-                      <span>Switch to Parent Profile</span>
-                      <ChevronRight size={14} />
-                    </button>
-                  )}
                 </>
               ) : (
                 <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontStyle: 'italic', padding: '4px 0' }}>
                   No guardian record currently attached to this student.
                 </div>
-              )}
-            </div>
-          )}
-
-          {/* ── 6. PARENT: Linked Child Details ── */}
-          {isParent && (
-            <div style={{
-              background: '#ffffff',
-              border: '1.5px solid #bfdbfe',
-              borderRadius: '14px',
-              padding: '14px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.05)'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  color: '#1d4ed8',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px'
-                }}>
-                  <GraduationCap size={14} />
-                  Linked Student (Ward)
-                </span>
-                <span style={{
-                  fontSize: '10px',
-                  fontWeight: 700,
-                  padding: '1px 7px',
-                  borderRadius: '999px',
-                  background: '#dbeafe',
-                  color: '#1e40af'
-                }}>
-                  {userData.linkedChildCourse || 'Enrolled'}
-                </span>
-              </div>
-
-              <div>
-                <h4 style={{ fontSize: '15px', fontWeight: 800, color: 'var(--brand-900)', margin: 0 }}>
-                  {userData.linkedChildName || 'Aarav Sharma'}
-                </h4>
-                <div style={{ display: 'flex', gap: '8px', marginTop: '3px', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  <span>Roll #{userData.linkedChildRoll || '101'}</span>
-                  <span>•</span>
-                  <span>{userData.linkedChildCourse || 'JEE'}</span>
-                </div>
-                {userData.linkedChildEmail && (
-                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                    ✉️ {userData.linkedChildEmail}
-                  </div>
-                )}
-              </div>
-
-              {onSwitchUser && (
-                <button
-                  onClick={() => onSwitchUser('student', {
-                    id: userData.linkedChildId || userData.studentId || `s-${userData.id}`,
-                    name: userData.linkedChildName,
-                    roll: userData.linkedChildRoll,
-                    course: userData.linkedChildCourse,
-                    email: userData.linkedChildEmail || '',
-                    parentName: userData.name,
-                    parentPhone: userData.phone,
-                    status: 'Active'
-                  })}
-                  style={{
-                    padding: '8px 12px',
-                    background: '#eff6ff',
-                    border: '1px solid #bfdbfe',
-                    borderRadius: '8px',
-                    color: '#1d4ed8',
-                    fontSize: '11.5px',
-                    fontWeight: 700,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>Open Student Profile</span>
-                  <ChevronRight size={14} />
-                </button>
               )}
             </div>
           )}

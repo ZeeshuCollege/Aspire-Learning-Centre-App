@@ -20,17 +20,9 @@ export default function BottomNav({ role, activeTab, setActiveTab }) {
       { id: 'performance', label: 'Performance', icon: BarChart2 },
       { id: 'profile', label: 'Profile', icon: User }
     ],
-    parent: [
-      { id: 'home', label: 'Home', icon: Home },
-      { id: 'child', label: 'Child', icon: User },
-      { id: 'performance', label: 'Performance', icon: BarChart2 },
-      { id: 'fees', label: 'Fees', icon: DollarSign },
-      { id: 'profile', label: 'Profile', icon: User }
-    ],
     admin: [
       { id: 'home', label: 'Dashboard', icon: Home },
       { id: 'students', label: 'Students', icon: Users },
-      { id: 'parents', label: 'Parents', icon: UserCheck },
       { id: 'teachers', label: 'Teachers', icon: UserPlus },
       { id: 'batches', label: 'Batches', icon: BookOpen },
       { id: 'profile', label: 'Settings', icon: User }

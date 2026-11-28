@@ -11,7 +11,6 @@ const CREDS_KEY = 'aspire_creds_v1';        // email -> password map
 const USERS_KEY = 'aspire_users_v1';        // email -> full user object
 const STUDENTS_LIST_KEY = 'aspire_students_list';
 const TEACHERS_LIST_KEY = 'aspire_teachers_list';
-const PARENTS_LIST_KEY = 'aspire_parents_list';
 
 // ----- Credential Helpers -----
 
@@ -107,7 +106,6 @@ export const updateUserPassword = (identifier, newPassword) => {
 
   syncList(STUDENTS_LIST_KEY, saveStoredStudents);
   syncList(TEACHERS_LIST_KEY, saveStoredTeachers);
-  syncList(PARENTS_LIST_KEY, saveStoredParents);
 
   return updated;
 };
@@ -132,10 +130,10 @@ export const addRegisteredUser = async (user) => {
   const cleanPassword = (user.password || '').trim();
   if (!cleanEmail || !cleanPassword) return null;
 
-  // Enforce valid role: student, teacher, parent, or admin
+  // Enforce valid role: student, teacher, or admin
   let rawRole = (user.role || 'student').toLowerCase().trim();
   if (rawRole === 'faculty') rawRole = 'teacher';
-  const validRoles = ['student', 'teacher', 'parent', 'admin'];
+  const validRoles = ['student', 'teacher', 'admin'];
   const role = validRoles.includes(rawRole) ? rawRole : 'student';
 
   const record = {
@@ -296,29 +294,6 @@ export const authenticateLocalUser = (email, password) => {
     }
   } catch {}
 
-  // 6. Fallback: aspire_parents_list
-  try {
-    const parents = getStoredParents();
-    const p = parents.find(x =>
-      (x.email || '').trim().toLowerCase() === cleanEmail && x.password && x.password.trim() === cleanPass
-    );
-    if (p) {
-      const record = {
-        id: p.id,
-        name: p.name,
-        email: p.email,
-        role: 'parent',
-        phone: p.phone || '',
-        course: p.course || '',
-        linkedChildName: p.linkedChildName || '',
-        linkedChild: p.linkedChild || null
-      };
-      const creds = getCredMap(); creds[cleanEmail] = cleanPass; saveCredMap(creds);
-      const users = getUserMap(); users[cleanEmail] = record; saveUserMap(users);
-      return record;
-    }
-  } catch {}
-
   return null;
 };
 
@@ -378,46 +353,5 @@ export const deleteStoredTeacher = (teacherId) => {
   const updated = current.filter(t => t.id !== teacherId);
   saveStoredTeachers(updated);
   broadcastDataChange('teachers', { deletedId: teacherId });
-  return updated;
-};
-
-// ----- Parents -----
-
-export const deduplicateParents = (list) => {
-  if (!Array.isArray(list)) return [];
-  const seen = new Set();
-  return list.filter(p => {
-    if (!p) return false;
-    const key = (p.phone || '').replace(/\D/g, '') || (p.email || '').trim().toLowerCase() || (p.name || '').trim().toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-};
-
-export const getStoredParents = () => {
-  try { return deduplicateParents(JSON.parse(localStorage.getItem(PARENTS_LIST_KEY) || '[]')); } catch { return []; }
-};
-
-export const saveStoredParents = (list) => {
-  try {
-    const deduped = deduplicateParents(list || []);
-    localStorage.setItem(PARENTS_LIST_KEY, JSON.stringify(deduped));
-    broadcastDataChange('parents', { count: deduped.length });
-    return deduped;
-  } catch { return list; }
-};
-
-export const deleteStoredParent = (parentId) => {
-  const current = getStoredParents();
-  const toDelete = current.find(p => p.id === parentId);
-  if (toDelete?.email) {
-    const e = toDelete.email.trim().toLowerCase();
-    const creds = getCredMap(); delete creds[e]; saveCredMap(creds);
-    const users = getUserMap(); delete users[e]; saveUserMap(users);
-  }
-  const updated = current.filter(p => p.id !== parentId);
-  saveStoredParents(updated);
-  broadcastDataChange('parents', { deletedId: parentId });
   return updated;
 };

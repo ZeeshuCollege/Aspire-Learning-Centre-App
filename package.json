@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "cap:sync": "vite build && npx cap sync android",
+    "app:update": "node scripts/push-ota-update.cjs",
     "build:apk": "node scripts/auto-build-apk.cjs",
     "watch:apk": "node scripts/watch-apk.cjs",
     "bundle:release": "vite build && npx cap sync android && cd android && gradlew.bat bundleRelease && cd .. && powershell -Command \"Copy-Item android/app/build/outputs/bundle/release/app-release.aab -Destination AspireLearning-release.aab -Force\"",

@@ -48,14 +48,11 @@ export default function StudentProfile({ user, onLogout, onUpdateAvatar, onUpdat
   }, [isLegalOpen, isDeleteAccountOpen, isChangeAvatarOpen, isManagePasswordOpen, isDetailsOpen]);
 
   const isTeacher = user?.role === 'teacher';
-  const isParent = user?.role === 'parent';
   const isAdmin = user?.role === 'admin';
 
   // Dynamic Subtitle
   const subtitle = isTeacher
     ? (user.subject || user.subjects || 'Faculty')
-    : isParent
-    ? (user.linkedChild?.name ? `Parent of ${user.linkedChild.name}` : user.linkedChildName ? `Parent of ${user.linkedChildName}` : 'Parent')
     : isAdmin
     ? 'System Administrator'
     : (user.course || 'Student');
@@ -63,8 +60,6 @@ export default function StudentProfile({ user, onLogout, onUpdateAvatar, onUpdat
   // Dynamic Verification Badge
   const roleBadgeLabel = isTeacher
     ? 'Verified ASPIRE Teacher'
-    : isParent
-    ? 'Verified ASPIRE Parent'
     : isAdmin
     ? 'Verified ASPIRE Admin'
     : 'Verified ASPIRE Student';
@@ -72,8 +67,6 @@ export default function StudentProfile({ user, onLogout, onUpdateAvatar, onUpdat
   // Dynamic Personal Details Badge
   const personalDetailsBadge = isTeacher
     ? (user.employeeId || 'ID #018')
-    : isParent
-    ? 'Parent ID'
     : isAdmin
     ? 'Admin ID'
     : (user.rollNumber ? `#${user.rollNumber.split('-').pop()}` : 'Roll #104');

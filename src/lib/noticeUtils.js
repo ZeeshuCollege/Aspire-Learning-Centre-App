@@ -22,80 +22,6 @@ export function normalizeCourse(raw) {
 const normStr = (v) => String(v || '').trim().toLowerCase();
 
 /**
- * Resolve linked child metadata (id, email, name, course) for a parent user,
- * checking direct fields, saved profile, and aspire_students_list fallback.
- */
-export function resolveParentChildInfo(user) {
-  let savedProfile = {};
-  if (typeof localStorage !== 'undefined') {
-    try {
-      savedProfile = JSON.parse(localStorage.getItem('aspire_parent_profile') || '{}') || {};
-    } catch {}
-  }
-
-  let childId = '';
-  if (user?.linkedChild?.id !== undefined) childId = String(user.linkedChild.id);
-  else if (user?.studentId !== undefined) childId = String(user.studentId);
-  else if (user?.linkedChildId !== undefined) childId = String(user.linkedChildId);
-  else if (savedProfile?.linkedChild?.id !== undefined) childId = String(savedProfile.linkedChild.id);
-
-  let childEmail = normStr(
-    user?.linkedChild?.email || user?.studentEmail || savedProfile?.linkedChild?.email
-  );
-  let childName = normStr(
-    user?.linkedChild?.name ||
-    user?.linkedChildName ||
-    user?.childName ||
-    user?.studentName ||
-    savedProfile?.linkedChild?.name ||
-    savedProfile?.linkedChildName
-  );
-  let childCourse =
-    user?.linkedChild?.course ||
-    user?.linkedChild?.class ||
-    user?.linkedChildCourse ||
-    user?.course ||
-    savedProfile?.linkedChild?.course ||
-    savedProfile?.linkedChild?.class ||
-    savedProfile?.linkedChildCourse ||
-    savedProfile?.course ||
-    '';
-
-  if (typeof localStorage !== 'undefined' && (!childId || !childCourse || !childEmail)) {
-    try {
-      const students = getStoredStudents();
-      const matched = students.find((st) => {
-        if (!st) return false;
-        if (childId && String(st.id) === childId) return true;
-        if (childEmail && normStr(st.email) === childEmail) return true;
-        if (childName && normStr(st.name) === childName) return true;
-        if (user?.phone && st.parentPhone && String(st.parentPhone).replace(/\D/g, '').slice(-10) === String(user.phone).replace(/\D/g, '').slice(-10)) {
-          return true;
-        }
-        return false;
-      });
-      if (matched) {
-        if (!childId && matched.id !== undefined) childId = String(matched.id);
-        if (!childEmail && matched.email) childEmail = normStr(matched.email);
-        if (!childName && matched.name) childName = normStr(matched.name);
-        if (!childCourse && matched.course) childCourse = matched.course;
-      }
-    } catch {}
-  }
-
-  if (!childCourse && typeof localStorage !== 'undefined') {
-    childCourse = localStorage.getItem('aspire_parent_child_course') || localStorage.getItem('aspire_user_course') || '';
-  }
-
-  return {
-    id: childId,
-    email: childEmail,
-    name: childName,
-    course: childCourse
-  };
-}
-
-/**
  * Resolve the enrolled course/class for the currently active student user.
  */
 export function getStudentCourse(user) {
@@ -153,7 +79,7 @@ export function isNoticeForUser(notice, user, role) {
     if (!allowedRoles.includes(activeRole)) return false;
   }
 
-  // Individual student/parent targeting (for personal attendance & fee alerts)
+  // Individual student targeting (for personal attendance & fee alerts)
   if (notice.targetStudentId !== undefined || notice.targetStudentEmail || notice.targetStudentName) {
     const targetId = notice.targetStudentId !== undefined ? String(notice.targetStudentId) : '';
     const targetEmail = normStr(notice.targetStudentEmail);
@@ -168,18 +94,6 @@ export function isNoticeForUser(notice, user, role) {
         (targetEmail && uEmail && targetEmail === uEmail) ||
         (targetName && uName && targetName === uName)
       );
-    }
-
-    if (activeRole === 'parent') {
-      const child = resolveParentChildInfo(user);
-      if (child.id || child.email || child.name) {
-        return Boolean(
-          (targetId && child.id && targetId === child.id) ||
-          (targetEmail && child.email && targetEmail === child.email) ||
-          (targetName && child.name && targetName === child.name)
-        );
-      }
-      return false;
     }
 
     if (activeRole === 'teacher') {
@@ -211,8 +125,6 @@ export function isNoticeForUser(notice, user, role) {
     if (!userCourse && typeof localStorage !== 'undefined') {
       userCourse = localStorage.getItem('aspire_user_course') || null;
     }
-  } else if (activeRole === 'parent') {
-    userCourse = resolveParentChildInfo(user).course || null;
   }
 
   if (!userCourse) return false;

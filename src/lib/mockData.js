@@ -42,23 +42,6 @@ export const mockUsers = {
     bloodGroup: '',
     avatar: DEFAULT_GREY_AVATAR,
     assignedBatches: []
-  },
-  parent: {
-    id: 'par-empty',
-    name: 'Parent',
-    role: 'parent',
-    email: '',
-    phone: '',
-    avatar: DEFAULT_GREY_AVATAR,
-    course: 'JEE',
-    linkedChild: {
-      name: 'Aarav Sharma',
-      class: 'JEE',
-      course: 'JEE',
-      attendance: 92,
-      tests: 88,
-      performance: 90
-    }
   }
 };
 

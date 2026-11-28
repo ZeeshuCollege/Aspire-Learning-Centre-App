@@ -137,10 +137,6 @@ function buildNormalizedUserRows(snapshot = {}) {
     const em = String(listItem?.email || '').trim().toLowerCase();
     upsertUser({ ...listItem, password: listItem?.password || creds[em] }, 'teacher');
   }
-  for (const listItem of (Array.isArray(snapshot.aspire_parents_list) ? snapshot.aspire_parents_list : [])) {
-    const em = String(listItem?.email || '').trim().toLowerCase();
-    upsertUser({ ...listItem, password: listItem?.password || creds[em] }, 'parent');
-  }
 
   return Array.from(byEmail.values());
 }
@@ -486,7 +482,7 @@ export async function authenticateUserInSupabase(email, password, env = process.
   const { data: stateRows, error: stateErr } = await supabase
     .from('app_state')
     .select('key, value')
-    .in('key', ['aspire_creds_v1', 'aspire_users_v1', 'aspire_students_list', 'aspire_teachers_list', 'aspire_parents_list']);
+    .in('key', ['aspire_creds_v1', 'aspire_users_v1', 'aspire_students_list', 'aspire_teachers_list']);
 
   if (stateErr) {
     if (isMissingTableError(stateErr)) {
@@ -516,8 +512,7 @@ export async function authenticateUserInSupabase(email, password, env = process.
 
   const listSources = [
     { key: 'aspire_students_list', role: 'student' },
-    { key: 'aspire_teachers_list', role: 'teacher' },
-    { key: 'aspire_parents_list', role: 'parent' }
+    { key: 'aspire_teachers_list', role: 'teacher' }
   ];
 
   for (const src of listSources) {

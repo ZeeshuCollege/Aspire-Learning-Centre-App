@@ -38,19 +38,6 @@ export function doesRecipientMatchNotice(recipient, notice) {
       );
     }
 
-    if (role === 'parent') {
-      const childId = recipient.linkedChild?.id || '';
-      const childEmail = recipient.linkedChild?.email || '';
-      const childName = String(recipient.linkedChild?.name || '').toLowerCase();
-      if (childId || childEmail || childName) {
-        return Boolean(
-          (targetId && childId && targetId === childId) ||
-          (targetEmail && childEmail && targetEmail === childEmail) ||
-          (targetName && childName && targetName === childName)
-        );
-      }
-    }
-
     if (role === 'teacher') return false;
   }
 
@@ -65,9 +52,7 @@ export function doesRecipientMatchNotice(recipient, notice) {
     return true;
   }
 
-  const recipientCourse = role === 'parent'
-    ? (recipient.linkedChild?.course || recipient.course)
-    : recipient.course;
+  const recipientCourse = recipient.course;
   const normRecipientCourse = normalizeCourse(recipientCourse);
   if (!normRecipientCourse) return false;
 

@@ -3,7 +3,6 @@ import { DEFAULT_GREY_AVATAR } from '../../lib/mockData';
 import {
   getStoredStudents, saveStoredStudents, deleteStoredStudent,
   getStoredTeachers, saveStoredTeachers, deleteStoredTeacher,
-  getStoredParents, saveStoredParents, deleteStoredParent,
   addRegisteredUser
 } from '../../lib/userAuthStore';
 import { getDefaultFeeForCourse, createOrUpdateStudentFeeRecord } from '../../lib/feeService';
@@ -40,16 +39,14 @@ export default function AdminMobileDashboard({
   // Data States
   const [students, setStudents] = useState(getStoredStudents);
   const [teachers, setTeachers] = useState(getStoredTeachers);
-  const [parents, setParents] = useState(getStoredParents);
   const [searchTerm, setSearchTerm] = useState('');
-  const [parentSearchTerm, setParentSearchTerm] = useState('');
 
   // KPI Drill-Down Modal States
   const [showStudentsModal, setShowStudentsModal] = useState(false);
   const [showTeachersModal, setShowTeachersModal] = useState(false);
   const [showAbsentModal, setShowAbsentModal] = useState(false);
   const [selectedAbsentStudent, setSelectedAbsentStudent] = useState(null);
-  const [selectedDetailUser, setSelectedDetailUser] = useState(null); // { type: 'student' | 'parent' | 'teacher', data }
+  const [selectedDetailUser, setSelectedDetailUser] = useState(null); // { type: 'student' | 'teacher', data }
   const [showStudyAndTestModal, setShowStudyAndTestModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportFormat, setExportFormat] = useState('pdf');
@@ -92,21 +89,6 @@ export default function AdminMobileDashboard({
     setNewStudentTotalFee(getDefaultFeeForCourse(newStudentCourse));
   }, [newStudentCourse]);
 
-  // Add Parent Modal States
-  const [showAddParentModal, setShowAddParentModal] = useState(false);
-  const [isParentModalClosing, setIsParentModalClosing] = useState(false);
-  const [isSubmittingParent, setIsSubmittingParent] = useState(false);
-  const [newParentName, setNewParentName] = useState('');
-  const [newParentPhone, setNewParentPhone] = useState('');
-  const [newParentEmail, setNewParentEmail] = useState('');
-  const [newParentPassword, setNewParentPassword] = useState('');
-  const [showParentPassword, setShowParentPassword] = useState(false);
-  const [newParentChildName, setNewParentChildName] = useState('');
-  const [newParentChildEmail, setNewParentChildEmail] = useState('');
-  const [newParentChildRoll, setNewParentChildRoll] = useState('');
-  const [newParentChildCourse, setNewParentChildCourse] = useState('JEE');
-  const [selectedStudentIdForParent, setSelectedStudentIdForParent] = useState('');
-
   // Add Faculty Modal States
   const [showAddFacultyModal, setShowAddFacultyModal] = useState(false);
   const [isFacultyModalClosing, setIsFacultyModalClosing] = useState(false);
@@ -117,7 +99,7 @@ export default function AdminMobileDashboard({
   const [newFacultySubjects, setNewFacultySubjects] = useState([]);
   const [exportFeedback, setExportFeedback] = useState('');
 
-  // Universal Add User Modal States (Student, Teacher, Parent, Admin)
+  // Universal Add User Modal States (Student, Teacher, Admin)
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [isUserModalClosing, setIsUserModalClosing] = useState(false);
   const [newUserRole, setNewUserRole] = useState('student');
@@ -181,13 +163,11 @@ export default function AdminMobileDashboard({
     } catch {}
   }, [courses]);
 
-  useDataSync(['students', 'teachers', 'parents', 'courses', 'notices'], () => {
+  useDataSync(['students', 'teachers', 'courses', 'notices'], () => {
     const nextStudents = getStoredStudents();
     setStudents(prev => (JSON.stringify(prev) === JSON.stringify(nextStudents) ? prev : nextStudents));
     const nextTeachers = getStoredTeachers();
     setTeachers(prev => (JSON.stringify(prev) === JSON.stringify(nextTeachers) ? prev : nextTeachers));
-    const nextParents = getStoredParents();
-    setParents(prev => (JSON.stringify(prev) === JSON.stringify(nextParents) ? prev : nextParents));
     const nextNotices = getStoredNotices();
     setNotices(prev => (JSON.stringify(prev) === JSON.stringify(nextNotices) ? prev : nextNotices));
     try {
@@ -305,178 +285,6 @@ export default function AdminMobileDashboard({
     }, 380);
   };
 
-  const handleCloseAddParentModal = () => {
-    setIsParentModalClosing(true);
-    setTimeout(() => {
-      setShowAddParentModal(false);
-      setIsParentModalClosing(false);
-      setIsSubmittingParent(false);
-      setNewParentPassword('');
-      setShowParentPassword(false);
-    }, 380);
-  };
-
-  // Auto-fill student details when selected in Add Parent modal
-  const handleSelectStudentForParent = (studentId) => {
-    setSelectedStudentIdForParent(studentId);
-    if (!studentId || studentId === 'custom') {
-      return;
-    }
-    const found = students.find(s => s.id === studentId);
-    if (found) {
-      setNewParentChildName(found.name || '');
-      setNewParentChildRoll(found.roll || '');
-      setNewParentChildEmail(found.email || `${(found.name || 'student').toLowerCase().replace(/\s+/g, '')}@aspire.edu`);
-      setNewParentChildCourse(found.course || 'JEE');
-    }
-  };
-
-  const handleAddParent = async (e) => {
-    e.preventDefault();
-    if (isSubmittingParent) return;
-    if (!newParentName || !newParentPhone) return;
-
-    // Prevent duplicate entry by phone or email
-    const cleanPhoneDigits = newParentPhone.replace(/\D/g, '');
-    const cleanEmail = (newParentEmail || '').trim().toLowerCase();
-    const isDuplicate = parents.some(p => {
-      const pPhoneDigits = (p.phone || '').replace(/\D/g, '');
-      const pEmail = (p.email || '').trim().toLowerCase();
-      if (cleanPhoneDigits && pPhoneDigits === cleanPhoneDigits) return true;
-      if (cleanEmail && pEmail && pEmail === cleanEmail) return true;
-      return false;
-    });
-
-    if (isDuplicate) {
-      setExportFeedback('⚠️ A parent with this phone or email is already registered.');
-      setTimeout(() => setExportFeedback(''), 3000);
-      handleCloseAddParentModal();
-      return;
-    }
-
-    setIsSubmittingParent(true);
-
-    const childName = newParentChildName.trim() || 'Student';
-    const childRoll = newParentChildRoll.trim() || (students.length + 101).toString();
-    const childEmail = newParentChildEmail.trim() || `${childName.toLowerCase().replace(/\s+/g, '')}@aspire.edu`;
-    const childCourse = newParentChildCourse.trim() || 'JEE';
-
-    // Find matching enrolled student
-    const matchedStudent = students.find(s =>
-      (selectedStudentIdForParent && selectedStudentIdForParent !== 'custom' && s.id === selectedStudentIdForParent) ||
-      (s.roll && s.roll === childRoll) ||
-      (s.name.toLowerCase() === childName.toLowerCase())
-    );
-
-    const parentId = `par-${Date.now()}`;
-    const studentId = matchedStudent ? matchedStudent.id : `s-${Date.now()}`;
-
-    const parentEmailClean = (newParentEmail.trim() || `${newParentName.trim().toLowerCase().replace(/\s+/g, '')}@gmail.com`).toLowerCase();
-    const parentPassClean = (newParentPassword || '').trim() || newParentPhone.trim() || 'parent@123';
-
-    const newPar = {
-      id: parentId,
-      name: newParentName.trim(),
-      phone: newParentPhone.trim(),
-      email: parentEmailClean,
-      password: parentPassClean,
-      studentId: studentId,
-      linkedChildId: studentId,
-      linkedChildName: childName,
-      linkedChildEmail: childEmail,
-      linkedChildRoll: childRoll,
-      linkedChildCourse: childCourse,
-      status: 'Active',
-      avatar: DEFAULT_GREY_AVATAR
-    };
-
-    // 1. Update parents list and persist synchronously outside state updater
-    const updatedParents = saveStoredParents([newPar, ...parents]);
-    setParents(updatedParents);
-
-    // Register parent credentials immediately in local + Supabase
-    let regRes = null;
-    if (newPar.email) {
-      regRes = await addRegisteredUser({
-        id: parentId,
-        name: newPar.name,
-        email: parentEmailClean,
-        password: parentPassClean,
-        role: 'parent',
-        phone: newPar.phone,
-        course: childCourse,
-        linkedChildName: childName,
-        linkedChildRoll: childRoll,
-        linkedChildCourse: childCourse
-      });
-    }
-
-    // 2. Connect parent details to student in students state
-    if (matchedStudent) {
-      const updatedStudents = students.map(s => {
-        if (s.id === matchedStudent.id) {
-          return {
-            ...s,
-            parentName: newParentName.trim(),
-            parentPhone: newParentPhone.trim(),
-            parentEmail: parentEmailClean,
-            parentId: parentId,
-            parentStatus: 'Linked'
-          };
-        }
-        return s;
-      });
-      setStudents(updatedStudents);
-      saveStoredStudents(updatedStudents);
-    } else {
-      const newStd = {
-        id: studentId,
-        name: childName,
-        roll: childRoll,
-        course: childCourse,
-        email: childEmail,
-        attendance: 'Present',
-        score: '85%',
-        status: 'Active',
-        parentName: newParentName.trim(),
-        parentPhone: newParentPhone.trim(),
-        parentEmail: parentEmailClean,
-        parentId: parentId,
-        parentStatus: 'Linked'
-      };
-      const updatedStudents = [newStd, ...students];
-      setStudents(updatedStudents);
-      saveStoredStudents(updatedStudents);
-    }
-
-    await syncDatabaseToSupabase().catch(() => {});
-
-    setNewParentName('');
-    setNewParentPhone('');
-    setNewParentEmail('');
-    setNewParentPassword('');
-    setShowParentPassword(false);
-    setNewParentChildName('');
-    setNewParentChildEmail('');
-    setNewParentChildRoll('');
-    setSelectedStudentIdForParent('');
-    handleCloseAddParentModal();
-
-    setExportFeedback(
-      regRes?._serverNeedsSetup
-        ? `✓ Parent "${newParentName.trim()}" added locally (run updated supabase_setup.sql in Supabase for cloud sync)`
-        : `✓ Parent "${newParentName.trim()}" linked to student "${childName}"!`
-    );
-    setTimeout(() => setExportFeedback(''), 3500);
-  };
-
-  const handleDeleteParent = (parentId) => {
-    const updated = deleteStoredParent(parentId);
-    setParents(updated);
-    setExportFeedback('Parent removed.');
-    setTimeout(() => setExportFeedback(''), 2500);
-  };
-
   const handleDeleteStudent = (studentId) => {
     const updated = deleteStoredStudent(studentId);
     setStudents(updated);
@@ -496,8 +304,6 @@ export default function AdminMobileDashboard({
       handleDeleteStudent(data.id);
     } else if (type === 'teacher' || type === 'faculty') {
       handleDeleteTeacher(data.id);
-    } else if (type === 'parent') {
-      handleDeleteParent(data.id);
     }
     setSelectedDetailUser(null);
   };
@@ -506,9 +312,6 @@ export default function AdminMobileDashboard({
     if (newType === 'student') {
       const found = students.find(s => s.id === newData.id || (s.roll && s.roll === newData.roll) || s.name === newData.name);
       setSelectedDetailUser({ type: 'student', data: found || newData });
-    } else if (newType === 'parent') {
-      const found = parents.find(p => p.id === newData.id || p.name === newData.name || (p.phone && p.phone === newData.phone));
-      setSelectedDetailUser({ type: 'parent', data: found || newData });
     } else {
       setSelectedDetailUser({ type: newType, data: newData });
     }
@@ -665,11 +468,6 @@ export default function AdminMobileDashboard({
         e.detail?.markHandled();
         return;
       }
-      if (showAddParentModal) {
-        setShowAddParentModal(false);
-        e.detail?.markHandled();
-        return;
-      }
       if (showAddFacultyModal) {
         setShowAddFacultyModal(false);
         e.detail?.markHandled();
@@ -687,7 +485,7 @@ export default function AdminMobileDashboard({
   }, [
     selectedCourse, showExportModal, selectedDetailUser, showStudyAndTestModal, selectedAbsentStudent, showAddNoticeForm, showNoticesModal,
     showAbsentModal, showTeachersModal, showStudentsModal,
-    showAddUserModal, showAddModal, showAddParentModal, showAddFacultyModal, showAddCourseModal,
+    showAddUserModal, showAddModal, showAddFacultyModal, showAddCourseModal,
     showMaterialsModal, showTestsModal, showTimetableModal, showAttendanceModal, showMarksModal,
     showFeesModal, showPerformanceModal
   ]);
@@ -745,9 +543,7 @@ export default function AdminMobileDashboard({
         ? `s-${Date.now()}`
         : newUserRole === 'teacher'
           ? `t-${Date.now()}`
-          : newUserRole === 'parent'
-            ? `par-${Date.now()}`
-            : `adm-${Date.now()}`;
+          : `adm-${Date.now()}`;
 
       const regRes = await addRegisteredUser({
         id: createdId,
@@ -756,12 +552,9 @@ export default function AdminMobileDashboard({
         password: cleanPassword,
         role: newUserRole,
         phone: cleanPhone,
-        course: newUserRole === 'parent' ? (newUserCourse || 'JEE') : newUserCourse,
+        course: newUserCourse,
         batches: newUserBatches,
         subjects: newUserSubjects,
-        linkedChildName: newUserChildName,
-        linkedChildRoll: newUserChildRoll,
-        linkedChildCourse: newUserRole === 'parent' ? (newUserCourse || 'JEE') : '',
         rollNumber: newUserRole === 'student' ? `ASPIRE-2025-${rollNo}` : rollNo
       });
 
@@ -811,21 +604,6 @@ export default function AdminMobileDashboard({
         const updatedTeachers = [newT, ...teachers];
         setTeachers(updatedTeachers);
         saveStoredTeachers(updatedTeachers);
-      } else if (newUserRole === 'parent') {
-        const newPar = {
-          id: createdId,
-          name: cleanName,
-          phone: cleanPhone || '9876543210',
-          email: cleanEmail,
-          password: cleanPassword,
-          linkedChildName: newUserChildName || 'Student',
-          linkedChildRoll: newUserChildRoll || '101',
-          linkedChildCourse: newUserCourse || 'JEE',
-          status: 'Active',
-          avatar: DEFAULT_GREY_AVATAR
-        };
-        const updatedParents = saveStoredParents([newPar, ...parents]);
-        setParents(updatedParents);
       }
 
       await syncDatabaseToSupabase().catch(() => {});
@@ -1511,15 +1289,6 @@ export default function AdminMobileDashboard({
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <h5 style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>{std.name || 'Student'}</h5>
                     <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Roll #{std.roll || std.rollNumber || '—'} • {std.course || '—'}</span>
-                    {std.parentName ? (
-                      <div style={{ fontSize: '11.5px', color: 'var(--brand-700)', fontWeight: 600, marginTop: '3px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        👨‍👦 Parent: {std.parentName} {std.parentPhone ? `(${std.parentPhone})` : ''}
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '2px', fontStyle: 'italic' }}>
-                        No parent linked
-                      </div>
-                    )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                     <span className="badge badge-success">{std.status || 'Active'}</span>
@@ -1527,168 +1296,6 @@ export default function AdminMobileDashboard({
                   </div>
                 </div>
               ))}
-          </div>
-        </div>
-      )
-    },
-    {
-      id: 'parents',
-      component: (
-        <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '18px', paddingBottom: '90px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <h3 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--brand-900)', margin: 0 }}>Parents ({parents.length})</h3>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Registered Guardians & Linked Students</span>
-            </div>
-            <button
-              onClick={() => setShowAddParentModal(true)}
-              className="btn-primary"
-              style={{ padding: '6px 14px', fontSize: '12px', gap: '4px', display: 'flex', alignItems: 'center' }}
-            >
-              <Plus size={14} /> Add Parent
-            </button>
-          </div>
-
-          {/* Search bar */}
-          <div style={{ position: 'relative' }}>
-            <input
-              type="text"
-              placeholder="Search parent, phone or student..."
-              value={parentSearchTerm}
-              onChange={e => setParentSearchTerm(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '10px 12px 10px 34px',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-lg)',
-                fontSize: '13px',
-                background: 'var(--surface)'
-              }}
-            />
-            <Search size={16} color="var(--text-muted)" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
-          </div>
-
-          {/* Mobile Parents List */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {(parents || [])
-              .filter(p =>
-                p && (
-                  String(p.name || '').toLowerCase().includes(parentSearchTerm.toLowerCase().trim()) ||
-                  (p.linkedChildName && String(p.linkedChildName).toLowerCase().includes(parentSearchTerm.toLowerCase().trim())) ||
-                  String(p.phone || '').includes(parentSearchTerm.trim())
-                )
-              )
-              .map(p => (
-                <div
-                  key={p.id || p.email || Math.random()}
-                  className="card"
-                  onClick={() => setSelectedDetailUser({ type: 'parent', data: p })}
-                  style={{
-                    padding: '16px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
-                    cursor: 'pointer',
-                    transition: 'transform 0.1s ease, box-shadow 0.15s ease'
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <h4 style={{ fontSize: '15px', fontWeight: 800, color: 'var(--brand-900)', margin: 0 }}>{p.name || 'Parent'}</h4>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px', marginTop: '3px', fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-                        <span>📞 {p.phone || '—'}</span>
-                        {p.email && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>✉️ {p.email}</span>}
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                      <span className="badge badge-success">{p.status || 'Active'}</span>
-                      <ChevronRight size={16} color="var(--text-muted)" />
-                    </div>
-                  </div>
-
-                  {/* Linked Child Info Box */}
-                  <div style={{
-                    background: '#f8fafc',
-                    border: '1px solid var(--border)',
-                    borderRadius: '8px',
-                    padding: '8px 12px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}>
-                    <div>
-                      <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                        Linked Child
-                      </span>
-                      <h5 style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--brand-800)', margin: '1px 0 0 0' }}>
-                        {p.linkedChildName || 'Student'}
-                      </h5>
-                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                        Roll #{p.linkedChildRoll || '—'} • {p.linkedChildCourse || '—'}
-                      </span>
-                      {p.linkedChildEmail && (
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                          ✉️ {p.linkedChildEmail}
-                        </div>
-                      )}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <a
-                        href={`tel:${String(p.phone || '').replace(/\s+/g, '')}`}
-                        style={{
-                          padding: '6px 12px',
-                          background: '#ffffff',
-                          border: '1px solid var(--border)',
-                          borderRadius: '6px',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          color: 'var(--brand-800)',
-                          textDecoration: 'none',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
-                        }}
-                      >
-                        Call
-                      </a>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteParent(p.id);
-                        }}
-                        style={{
-                          padding: '6px 8px',
-                          background: '#fee2e2',
-                          border: '1px solid #fca5a5',
-                          borderRadius: '6px',
-                          color: '#dc2626',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
-                        }}
-                        title="Remove Parent"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-
-            {(parents || []).filter(p =>
-              p && (
-                String(p.name || '').toLowerCase().includes(parentSearchTerm.toLowerCase().trim()) ||
-                (p.linkedChildName && String(p.linkedChildName).toLowerCase().includes(parentSearchTerm.toLowerCase().trim())) ||
-                String(p.phone || '').includes(parentSearchTerm.trim())
-              )
-            ).length === 0 && (
-              <div style={{ textAlign: 'center', padding: '24px 16px', color: 'var(--text-muted)', fontSize: '13px' }}>
-                No parents found matching "{parentSearchTerm}"
-              </div>
-            )}
           </div>
         </div>
       )
@@ -2036,194 +1643,6 @@ export default function AdminMobileDashboard({
                 </button>
                 <button type="submit" className="btn-primary" style={{ flex: 1, fontSize: '13px', padding: '10px' }}>
                   Enroll Student
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Add Parent Modal */}
-      {showAddParentModal && (
-        <div
-          className={`modal-backdrop-05s ${isParentModalClosing ? 'closing' : ''}`}
-          onClick={(e) => { if (e.target === e.currentTarget) handleCloseAddParentModal(); }}
-        >
-          <div className={`modal-sheet-05s ${isParentModalClosing ? 'closing' : ''}`} style={{ padding: '24px 20px', maxHeight: '90vh', overflowY: 'auto' }}>
-            <div className="sheet-drag-handle" />
-            <h4 style={{ fontSize: '17px', fontWeight: 800, margin: '8px 0 16px 0', color: 'var(--brand-900)' }}>
-              Add New Parent
-            </h4>
-            <form onSubmit={handleAddParent} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>Parent Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Ramesh Gupta"
-                  value={newParentName}
-                  onChange={e => setNewParentName(e.target.value)}
-                  style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)', marginTop: '4px', fontSize: '13px' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>Phone Number *</label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="+91 98XXX XXXXX"
-                  value={newParentPhone}
-                  onChange={e => setNewParentPhone(e.target.value)}
-                  style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)', marginTop: '4px', fontSize: '13px' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>Email Address</label>
-                <input
-                  type="email"
-                  placeholder="parent@example.com"
-                  value={newParentEmail}
-                  onChange={e => setNewParentEmail(e.target.value)}
-                  style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)', marginTop: '4px', fontSize: '13px' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>Set Parent Password *</label>
-                <div style={{ position: 'relative', marginTop: '4px' }}>
-                  <input
-                    type={showParentPassword ? 'text' : 'password'}
-                    required
-                    placeholder="Set login password for parent"
-                    value={newParentPassword}
-                    onChange={e => setNewParentPassword(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '10px 42px 10px 12px',
-                      borderRadius: '10px',
-                      border: '1px solid var(--border)',
-                      fontSize: '13px',
-                      fontFamily: showParentPassword ? 'inherit' : 'monospace'
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowParentPassword(!showParentPassword)}
-                    style={{
-                      position: 'absolute',
-                      right: '10px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      color: 'var(--text-muted)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      padding: '4px'
-                    }}
-                    title={showParentPassword ? 'Hide password' : 'Show password'}
-                  >
-                    {showParentPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
-
-              <div style={{ borderTop: '1px solid var(--border)', paddingTop: '10px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '11px', color: 'var(--brand-800)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Linked Student Connection
-                  </span>
-                  {selectedStudentIdForParent && selectedStudentIdForParent !== 'custom' && (
-                    <span className="badge badge-success" style={{ fontSize: '9.5px' }}>✓ Linked</span>
-                  )}
-                </div>
-
-                <MobileDropdown
-                  label="Select Enrolled Student to Auto-Link"
-                  title="Choose Enrolled Student"
-                  value={selectedStudentIdForParent}
-                  onChange={handleSelectStudentForParent}
-                  options={[
-                    { value: '', label: '-- Choose Existing Student --' },
-                    ...students.map(std => ({
-                      value: std.id,
-                      label: `${std.name} (Roll #${std.roll} • ${std.course})`,
-                      badge: std.course
-                    })),
-                    { value: 'custom', label: '+ Enter New Student Manually' }
-                  ]}
-                  placeholder="-- Choose Existing Student --"
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>Student Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Aryan Gupta"
-                  value={newParentChildName}
-                  onChange={e => {
-                    setNewParentChildName(e.target.value);
-                    if (selectedStudentIdForParent && selectedStudentIdForParent !== 'custom') {
-                      setSelectedStudentIdForParent('custom');
-                    }
-                  }}
-                  style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)', marginTop: '4px', fontSize: '13px' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>Student Email Address</label>
-                <input
-                  type="email"
-                  placeholder="e.g. aryan.gupta@aspire.edu"
-                  value={newParentChildEmail}
-                  onChange={e => setNewParentChildEmail(e.target.value)}
-                  style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)', marginTop: '4px', fontSize: '13px' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>Student Roll Number</label>
-                <input
-                  type="text"
-                  placeholder="e.g. 106"
-                  value={newParentChildRoll}
-                  onChange={e => setNewParentChildRoll(e.target.value)}
-                  style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)', marginTop: '4px', fontSize: '13px' }}
-                />
-              </div>
-
-                <MobileDropdown
-                  label="Course / Stream"
-                  title="Select Child Course"
-                  value={newParentChildCourse}
-                  onChange={setNewParentChildCourse}
-                  options={COURSE_OPTIONS}
-                  placeholder="Select Course"
-                />
-
-              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
-                <button type="button" onClick={handleCloseAddParentModal} className="btn-secondary" style={{ flex: 1, fontSize: '13px', padding: '10px' }}>
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingParent}
-                  className="btn-primary"
-                  style={{
-                    flex: 1,
-                    fontSize: '13px',
-                    padding: '10px',
-                    opacity: isSubmittingParent ? 0.65 : 1,
-                    cursor: isSubmittingParent ? 'not-allowed' : 'pointer'
-                  }}
-                >
-                  {isSubmittingParent ? 'Adding...' : 'Add Parent'}
                 </button>
               </div>
             </form>
@@ -2876,7 +2295,7 @@ export default function AdminMobileDashboard({
         onClose={() => setShowExportModal(false)}
         initialFormat={exportFormat}
       />
-      {/* ── Add Universal User Modal (Student, Teacher, Parent, Admin) ── */}
+      {/* ── Add Universal User Modal (Student, Teacher, Admin) ── */}
       {showAddUserModal && (
         <div
           className={`modal-backdrop-05s ${isUserModalClosing ? 'closing' : ''}`}
@@ -2893,11 +2312,10 @@ export default function AdminMobileDashboard({
                 <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
                   Assign User Role *
                 </label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
                   {[
                     { id: 'student', label: 'Student', icon: '🎓' },
                     { id: 'teacher', label: 'Teacher', icon: '👨‍🏫' },
-                    { id: 'parent', label: 'Parent', icon: '👨‍👩‍👧' },
                     { id: 'admin', label: 'Admin', icon: '🛡️' }
                   ].map(r => (
                     <button
@@ -3082,31 +2500,6 @@ export default function AdminMobileDashboard({
                         </button>
                       ))}
                     </div>
-                  </div>
-                </>
-              )}
-
-              {newUserRole === 'parent' && (
-                <>
-                  <div>
-                    <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>Linked Student Name</label>
-                    <input
-                      type="text"
-                      placeholder="Student full name"
-                      value={newUserChildName}
-                      onChange={e => setNewUserChildName(e.target.value)}
-                      style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)', marginTop: '4px', fontSize: '13px' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>Student Roll #</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 101"
-                      value={newUserChildRoll}
-                      onChange={e => setNewUserChildRoll(e.target.value)}
-                      style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)', marginTop: '4px', fontSize: '13px' }}
-                    />
                   </div>
                 </>
               )}

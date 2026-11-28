@@ -74,7 +74,6 @@ export default function DeleteAccountModal({ isOpen, onClose, user, onAccountDel
         };
         filterOutUser('aspire_students_list');
         filterOutUser('aspire_teachers_list');
-        filterOutUser('aspire_parents_list');
       } catch (e) {}
 
       setSuccessMsg('Your account and associated academic records have been permanently deleted.');

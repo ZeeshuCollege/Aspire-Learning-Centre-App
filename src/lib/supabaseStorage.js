@@ -12,7 +12,6 @@ const SYNCED_STATIC_KEYS = [
   'aspire_users_v1',
   'aspire_students_list',
   'aspire_teachers_list',
-  'aspire_parents_list',
   'aspire_courses_list',
   'aspire_fees_records_v1',
   'aspire_course_default_fees_v1',
@@ -32,7 +31,6 @@ let syncDebounceTimer = null;
 const PROTECTED_ARRAY_KEYS = new Set([
   'aspire_students_list',
   'aspire_teachers_list',
-  'aspire_parents_list',
   'aspire_fees_records_v1',
   'aspire_admin_timetable',
   'aspire_study_materials',

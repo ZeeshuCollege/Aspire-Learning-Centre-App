@@ -18,7 +18,6 @@ export default function PersonalDetailsModal({ isOpen, onClose, user, onSaveUser
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   const isTeacher = user?.role === 'teacher';
-  const isParent = user?.role === 'parent';
 
   // Form State initialized from user props
   const [formData, setFormData] = useState({
@@ -28,35 +27,27 @@ export default function PersonalDetailsModal({ isOpen, onClose, user, onSaveUser
     bloodGroup: '',
     course: '',
     rollNumber: '',
-    parentName: '',
-    parentPhone: '',
     subject: '',
-    employeeId: '',
-    linkedChildName: '',
-    linkedChildClass: ''
+    employeeId: ''
   });
 
   // Populate formData whenever modal opens or user prop updates
   useEffect(() => {
     if (user) {
       setFormData({
-        name: user.name || (isTeacher ? 'Teacher' : isParent ? 'Parent' : 'Student'),
+        name: user.name || (isTeacher ? 'Teacher' : 'Student'),
         email: user.email || '',
         phone: user.phone || '',
         bloodGroup: user.bloodGroup || '',
         course: user.course || '',
-        rollNumber: user.rollNumber || (isTeacher ? '' : isParent ? '' : ''),
-        parentName: user.parentName || '',
-        parentPhone: user.parentPhone || '',
+        rollNumber: user.rollNumber || '',
         subject: user.subjects || user.subject || '',
-        employeeId: user.employeeId || '',
-        linkedChildName: user.linkedChild?.name || user.linkedChildName || '',
-        linkedChildClass: user.linkedChild?.class || user.course || ''
+        employeeId: user.employeeId || ''
       });
       setIsEditing(false);
       setSaveSuccess(false);
     }
-  }, [user, isOpen, isTeacher, isParent]);
+  }, [user, isOpen, isTeacher]);
 
   // Android back button / back gesture support
   useEffect(() => {
@@ -110,25 +101,10 @@ export default function PersonalDetailsModal({ isOpen, onClose, user, onSaveUser
       updatedUser.subject = user?.subject || user?.subjects || formData.subject;
       updatedUser.subjects = user?.subjects || user?.subject || formData.subject;
       updatedUser.employeeId = user?.employeeId || formData.employeeId;
-    } else if (isParent) {
-      const selectedCourse = formData.linkedChildClass || user?.linkedChild?.class || 'JEE';
-      updatedUser.course = selectedCourse;
-      updatedUser.linkedChild = {
-        ...(user?.linkedChild || {}),
-        name: user?.linkedChild?.name || formData.linkedChildName,
-        class: selectedCourse,
-        course: selectedCourse
-      };
-      try {
-        localStorage.setItem('aspire_parent_child_course', selectedCourse);
-        localStorage.setItem('aspire_user_course', selectedCourse);
-      } catch (e) {}
     } else {
       const selectedCourse = formData.course || user?.course || 'JEE';
       updatedUser.course = selectedCourse;
       updatedUser.rollNumber = user?.rollNumber || formData.rollNumber;
-      if (user?.parentName) updatedUser.parentName = user.parentName;
-      if (user?.parentPhone) updatedUser.parentPhone = user.parentPhone;
       try {
         localStorage.setItem('aspire_user_course', selectedCourse);
       } catch (e) {}
@@ -155,15 +131,6 @@ export default function PersonalDetailsModal({ isOpen, onClose, user, onSaveUser
         { key: 'bloodGroup', label: 'Blood Group', value: formData.bloodGroup, icon: Heart, iconColor: '#ef4444', iconBg: '#fef2f2', isBadge: true },
         { key: 'subjects', label: 'Subject(s)', value: formData.subject, icon: BookOpen, iconColor: '#8b5cf6', iconBg: '#f5f3ff' },
         { key: 'employeeId', label: 'Employee ID', value: formData.employeeId, icon: ShieldCheck, iconColor: '#0284c7', iconBg: '#f0f9ff', canCopy: true }
-      ];
-    } else if (isParent) {
-      list = [
-        { key: 'fullName', label: 'Full Name', value: formData.name, icon: User, iconColor: '#1e3a8a', iconBg: '#eff6ff' },
-        { key: 'email', label: 'Email Id', value: formData.email, icon: Mail, iconColor: '#0ea5e9', iconBg: '#f0f9ff', canCopy: true },
-        { key: 'phone', label: 'Phone Number', value: formData.phone, icon: Phone, iconColor: '#10b981', iconBg: '#ecfdf5', canCopy: true },
-        { key: 'child', label: 'Linked Student', value: formData.linkedChildName, icon: Users, iconColor: '#8b5cf6', iconBg: '#f5f3ff' },
-        { key: 'childClass', label: "Student's Class", value: formData.linkedChildClass, icon: BookOpen, iconColor: '#2563eb', iconBg: '#eff6ff' },
-        { key: 'bloodGroup', label: 'Blood Group', value: formData.bloodGroup, icon: Heart, iconColor: '#ef4444', iconBg: '#fef2f2', isBadge: true }
       ];
     } else {
       // Student
@@ -230,7 +197,7 @@ export default function PersonalDetailsModal({ isOpen, onClose, user, onSaveUser
                 {isEditing ? 'Edit Personal Details' : 'Personal Details'}
               </h3>
               <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                {isTeacher ? 'Faculty Profile' : isParent ? 'Parent Profile' : 'Student Profile'}
+                {isTeacher ? 'Faculty Profile' : 'Student Profile'}
               </span>
             </div>
           </div>

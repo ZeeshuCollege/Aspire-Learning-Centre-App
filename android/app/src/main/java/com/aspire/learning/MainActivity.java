@@ -36,6 +36,7 @@ public class MainActivity extends BridgeActivity {
 
         registerPlugin(AppPermissionsPlugin.class);
         registerPlugin(SystemNavigationPlugin.class);
+        registerPlugin(OtaUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
 
         try {

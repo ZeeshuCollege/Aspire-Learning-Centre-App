@@ -5,7 +5,6 @@ import { scheduleSupabaseDbSync } from './supabaseStorage';
 export const SYNC_EVENTS = {
   STUDENTS: 'aspire:sync:students',
   TEACHERS: 'aspire:sync:teachers',
-  PARENTS: 'aspire:sync:parents',
   COURSES: 'aspire:sync:courses',
   FEES: 'aspire:sync:fees',
   ATTENDANCE: 'aspire:sync:attendance',
