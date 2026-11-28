@@ -4,11 +4,13 @@ import { Clock, UserCheck, Calendar as CalendarIcon, CheckCircle2 } from 'lucide
 import AttendanceView from './AttendanceView';
 import MobileDropdown from '../common/MobileDropdown';
 import { useDataSync } from '../../lib/syncEvents';
+import { doesItemMatchStudentCourse, getStudentCourse } from '../../lib/noticeUtils';
 
-export default function Timetable({ initialSubTab = 'schedule' }) {
+const getTodayShortDay = () => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date().getDay()] || 'Mon';
+
+export default function Timetable({ user, initialSubTab = 'schedule' }) {
   const [subTab, setSubTab] = useState(initialSubTab);
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const [selectedDay, setSelectedDay] = useState('Mon');
+  const [selectedDay, setSelectedDay] = useState(getTodayShortDay);
 
   const [adminTimetable, setAdminTimetable] = useState(() => {
     try {
@@ -31,9 +33,13 @@ export default function Timetable({ initialSubTab = 'schedule' }) {
     }
   }, [initialSubTab]);
 
-  const dayLectures = (adminTimetable && adminTimetable.length > 0)
-    ? adminTimetable.filter(l => l.day === selectedDay)
-    : (mockSchedule || []).filter(l => l.day === selectedDay);
+  const studentCourse = getStudentCourse(user);
+  const sourceTimetable = (Array.isArray(adminTimetable) && adminTimetable.length > 0)
+    ? adminTimetable
+    : (mockSchedule || []);
+  const dayLectures = sourceTimetable.filter(
+    (l) => l && l.day === selectedDay && doesItemMatchStudentCourse(l.course, user)
+  );
 
   return (
     <div className="view-transition-enter" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '16px', paddingBottom: '90px' }}>
@@ -65,7 +71,7 @@ export default function Timetable({ initialSubTab = 'schedule' }) {
                 Weekly Timetable
               </h3>
               <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                SCHEDULE_MATRIX // 7-DAY
+                {studentCourse ? `CLASS: ${String(studentCourse).toUpperCase()} // 7-DAY SCHEDULE` : 'SCHEDULE_MATRIX // 7-DAY'}
               </span>
             </div>
             <span className="badge badge-accent">

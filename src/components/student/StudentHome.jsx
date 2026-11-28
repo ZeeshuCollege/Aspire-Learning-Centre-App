@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Calendar, FileText, BookOpen, ChevronRight, Clock, CheckCircle2 } from 'lucide-react';
 import { useDataSync } from '../../lib/syncEvents';
+import { doesItemMatchStudentCourse } from '../../lib/noticeUtils';
 import DashboardNoticeBoard from '../common/DashboardNoticeBoard';
 
 export default function StudentHome({ user, onNavigate, onOpenTestPaper, notices = [], onNoticeClick, onOpenNotifications }) {
@@ -8,13 +9,20 @@ export default function StudentHome({ user, onNavigate, onOpenTestPaper, notices
     try {
       const timetable = JSON.parse(localStorage.getItem('aspire_admin_timetable') || '[]');
       if (Array.isArray(timetable) && timetable.length > 0) {
-        return timetable[0];
+        const courseLectures = timetable.filter((l) => l && doesItemMatchStudentCourse(l.course, user));
+        if (courseLectures.length === 0) return null;
+        const todayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date().getDay()];
+        return courseLectures.find((l) => l.day === todayShort) || courseLectures[0];
       }
     } catch (e) {}
     return null;
   };
 
   const [todayLecture, setTodayLecture] = useState(loadTodayLecture);
+
+  useEffect(() => {
+    setTodayLecture(loadTodayLecture());
+  }, [user?.course, user?.enrolledCourse]);
 
   useDataSync(['timetable'], () => {
     setTodayLecture(loadTodayLecture());

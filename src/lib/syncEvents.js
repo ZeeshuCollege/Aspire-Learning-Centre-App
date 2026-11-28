@@ -54,9 +54,13 @@ export function broadcastDataChange(domain, detail = {}) {
     }));
   } catch (e) {}
 
-  // 4. Debounced database sync to Supabase (fast-path for notices, materials & tests)
+  // 4. Debounced database sync to Supabase (fast-path for notices, materials, tests & timetable)
   if (detail?.source !== 'supabase' && detail?.source !== 'cloudinary') {
-    const fastSync = domain === 'notices' || domain === 'materials' || domain === 'tests';
+    const fastSync =
+      domain === 'notices' ||
+      domain === 'materials' ||
+      domain === 'tests' ||
+      domain === 'timetable';
     scheduleSupabaseDbSync(fastSync ? 250 : 1500);
   }
 }

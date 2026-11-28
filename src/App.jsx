@@ -116,7 +116,7 @@ export default function App() {
     };
 
     syncCloudState();
-    const intervalId = setInterval(syncCloudState, 25000);
+    const intervalId = setInterval(syncCloudState, 10000);
     const handleFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
         syncCloudState();
@@ -836,7 +836,7 @@ export default function App() {
     {
       id: 'classes',
       component: (
-        <Timetable initialSubTab={classesSubTab} />
+        <Timetable user={currentUser || mockUsers.student} initialSubTab={classesSubTab} />
       )
     },
     {

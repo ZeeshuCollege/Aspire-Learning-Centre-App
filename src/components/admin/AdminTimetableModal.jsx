@@ -358,8 +358,13 @@ export default function AdminTimetableModal({ isOpen, onClose }) {
   const [isClosing, setIsClosing] = useState(false);
   const [isAddClosing, setIsAddClosing] = useState(false);
 
-  // Save to localStorage whenever timetable updates
+  // Save to localStorage whenever timetable changes (skip initial mount to avoid false timestamps)
+  const didMountTimetableRef = useRef(false);
   useEffect(() => {
+    if (!didMountTimetableRef.current) {
+      didMountTimetableRef.current = true;
+      return;
+    }
     try {
       localStorage.setItem('aspire_admin_timetable', JSON.stringify(timetable));
       broadcastDataChange('timetable', { timetable });
@@ -576,10 +581,20 @@ export default function AdminTimetableModal({ isOpen, onClose }) {
   };
 
   const handleDeleteLecture = (id, subject, day) => {
+    const targetLecture = (timetable || []).find(l => l.id === id);
     setDeletingId(id);
     setTimeout(() => {
       setTimetable(prev => prev.filter(l => l.id !== id));
       setDeletingId(null);
+      if (targetLecture?.course) {
+        publishTargetedNotice({
+          title: `🗓️ Timetable Changed: ${targetLecture.course}`,
+          message: `${subject} (${day}${targetLecture.time ? `, ${targetLecture.time}` : ''}) has been removed from ${targetLecture.course} timetable.`,
+          category: 'Timetable',
+          courses: [targetLecture.course],
+          targetRoles: ['student', 'parent', 'teacher']
+        });
+      }
       setToastMessage(`✓ Removed ${subject} (${day}) from Timetable`);
       setTimeout(() => setToastMessage(''), 3000);
     }, 250);
