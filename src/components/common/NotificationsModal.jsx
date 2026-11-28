@@ -33,24 +33,32 @@ export default function NotificationsModal({ isOpen, onClose, notices = [], onMa
 
   const filteredNotices = notices.filter(n => {
     if (filter === 'Unread') return !n.read;
-    if (filter === 'Tests') return n.category === 'Test';
-    if (filter === 'Academic') return n.category === 'Material' || n.category === 'Attendance';
-    if (filter === 'Notices') return n.category === 'Notice' || n.category === 'Fee';
+    if (filter === 'Tests') return n.category === 'Test' || n.category === 'Exam';
+    if (filter === 'Academic') return ['Material', 'Attendance', 'Timetable', 'Marks', 'Solution'].includes(n.category);
+    if (filter === 'Notices') return ['Notice', 'General', 'Holiday', 'Fee'].includes(n.category);
     return true;
   });
 
   const getCategoryMeta = (category) => {
     switch (category) {
       case 'Test':
-        return { icon: FileText, bg: '#fffbeb', color: '#d97706', border: '#fde68a', label: 'Assessment' };
+      case 'Exam':
+        return { icon: FileText, bg: '#fffbeb', color: '#d97706', border: '#fde68a', label: category === 'Exam' ? 'Exam' : 'Assessment' };
       case 'Attendance':
         return { icon: CheckCircle2, bg: '#ecfdf5', color: '#16a34a', border: '#bbf7d0', label: 'Attendance' };
       case 'Material':
-        return { icon: BookOpen, bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe', label: 'Study Material' };
+      case 'Solution':
+        return { icon: BookOpen, bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe', label: category === 'Solution' ? 'Solution' : 'Study Material' };
+      case 'Timetable':
+        return { icon: Clock, bg: '#f0f9ff', color: '#0284c7', border: '#bae6fd', label: 'Timetable' };
+      case 'Marks':
+        return { icon: CheckCircle2, bg: '#eef2ff', color: '#4f46e5', border: '#c7d2fe', label: 'Results' };
       case 'Fee':
         return { icon: DollarSign, bg: '#fdf4ff', color: '#c026d3', border: '#f5d0fe', label: 'Fee Account' };
+      case 'Holiday':
+        return { icon: Bell, bg: '#fef2f2', color: '#dc2626', border: '#fecaca', label: 'Holiday' };
       default:
-        return { icon: Bell, bg: '#f1f5f9', color: '#475569', border: '#e2e8f0', label: 'Notice' };
+        return { icon: Bell, bg: '#f1f5f9', color: '#475569', border: '#e2e8f0', label: category || 'Notice' };
     }
   };
 

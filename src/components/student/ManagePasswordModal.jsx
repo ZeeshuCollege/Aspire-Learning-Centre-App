@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Lock, KeyRound, Mail, Eye, EyeOff, CheckCircle2, AlertCircle, Send } from 'lucide-react';
-import { supabase } from '../../lib/supabaseClient';
+import { authenticateLocalUser, getUserPassword, updateUserPassword, hasLocalUser } from '../../lib/userAuthStore';
 
 export default function ManagePasswordModal({ isOpen, onClose, user }) {
   const [subTab, setSubTab] = useState('change'); // 'change' | 'forget'
@@ -67,16 +67,19 @@ export default function ManagePasswordModal({ isOpen, onClose, user }) {
 
     setChangeLoading(true);
     try {
-      // Try updating password via Supabase Auth if user is authenticated
-      const { data, error } = await supabase.auth.updateUser({
-        password: newPassword
-      });
-
-      if (error && error.message && !error.message.includes('Auth session missing')) {
-        throw error;
+      const userEmail = (user?.email || '').trim().toLowerCase();
+      if (userEmail === 'admin.demo@aspire.local' || userEmail === 'aspirelearningcentre@outlook.com') {
+        throw new Error('System administrator password cannot be modified from this panel.');
       }
 
-      // Success
+      if (userEmail) {
+        const storedPass = getUserPassword(userEmail);
+        if (storedPass && storedPass !== currentPassword && !authenticateLocalUser(userEmail, currentPassword)) {
+          throw new Error('Current password is incorrect.');
+        }
+        updateUserPassword(userEmail, newPassword);
+      }
+
       setChangeSuccess('Password updated successfully! Your account is now secured with the new password.');
       setCurrentPassword('');
       setNewPassword('');
@@ -102,19 +105,14 @@ export default function ManagePasswordModal({ isOpen, onClose, user }) {
 
     setForgetLoading(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`
-      });
-
-      if (error && error.message && !error.message.includes('Auth session missing')) {
-        // Log error but provide friendly message
-        console.warn('Supabase reset email notice:', error.message);
+      if (!hasLocalUser(email)) {
+        setForgetError('No local account found for this email. Please contact Institute Admin or use WhatsApp OTP on the login screen.');
+        return;
       }
 
-      // Show success screen
       setForgetSuccess(true);
     } catch (err) {
-      setForgetError(err.message || 'Failed to send reset email. Please try again.');
+      setForgetError(err.message || 'Failed to process reset request. Please try again.');
     } finally {
       setForgetLoading(false);
     }

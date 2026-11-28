@@ -147,7 +147,7 @@ export default function MyBatches({ onAttendanceSubmit }) {
 
   const presentCount = studentsAttendance.filter(s => s.todayAttendance === 'Present').length;
   const absentCount = studentsAttendance.length - presentCount;
-  const attendanceRate = Math.round((presentCount / studentsAttendance.length) * 100);
+  const attendanceRate = studentsAttendance.length > 0 ? Math.round((presentCount / studentsAttendance.length) * 100) : 0;
 
   // Handle back navigation: first close student modal, then return to batches list
   useEffect(() => {

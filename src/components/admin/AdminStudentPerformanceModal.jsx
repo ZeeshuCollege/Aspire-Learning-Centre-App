@@ -2,9 +2,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search, X, TrendingUp, TrendingDown, Award, 
   ChevronRight, CheckCircle2, Edit3, Save, 
-  Check, User, BookOpen, AlertTriangle, ArrowLeft, Calendar
+  User, ArrowLeft, Calendar
 } from 'lucide-react';
-import { mockTests, DEFAULT_GREY_AVATAR } from '../../lib/mockData';
+import { mockTests } from '../../lib/mockData';
 import { getStoredStudents, saveStoredStudents } from '../../lib/userAuthStore';
 import { COURSE_OPTIONS } from './AdminStudyMaterialsModal';
 import MobileDropdown from '../common/MobileDropdown';

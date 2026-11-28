@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { 
   ArrowLeft, X, Plus, Search, BookOpen, FileText, FileCheck, 
   CheckCircle, Video, ExternalLink, Copy, Check, Trash2, 
-  ChevronRight, Calendar, Clock, Award, Lightbulb, FileQuestion
+  ChevronRight, Calendar, Lightbulb, UploadCloud
 } from 'lucide-react';
 import MobileDropdown from '../common/MobileDropdown';
 import { mockStudyMaterials } from '../../lib/mockData';
 import { broadcastDataChange, useDataSync } from '../../lib/syncEvents';
+import { uploadFileToCloudinary, deleteCloudinaryFile, openDocumentExternally } from '../../lib/cloudinaryStorage';
+import { publishTargetedNotice } from '../../lib/notificationService';
 
 export const COURSE_OPTIONS = [
   'JEE',
@@ -48,30 +50,7 @@ export const SUBJECT_OPTIONS = [
   'Social Science (10th)'
 ];
 
-const INITIAL_SOLUTIONS = [
-  {
-    id: 'sol-1',
-    title: 'Rotational Motion Test 01 - Detailed Solutions',
-    subject: 'Physics (JEE)',
-    course: 'JEE',
-    relatedPaper: 'Rotational Dynamics Major Test',
-    type: 'PDF',
-    date: '15 Mar 2026',
-    attachmentUrl: 'https://drive.google.com/file/d/1fRm5DBtyZYxEYMpTtQ2ujCBvME4zz749/preview',
-    description: 'Complete step-by-step mathematical solutions and hints for all 30 questions.'
-  },
-  {
-    id: 'sol-2',
-    title: 'Thermodynamics & Equilibrium Solutions & Key',
-    subject: 'Chemistry (JEE)',
-    course: 'JEE',
-    relatedPaper: 'Thermodynamics Assessment',
-    type: 'PDF',
-    date: '10 Mar 2026',
-    attachmentUrl: 'https://drive.google.com/file/d/1fRm5DBtyZYxEYMpTtQ2ujCBvME4zz749/preview',
-    description: 'Official answer key with equilibrium constant derivations.'
-  }
-];
+const INITIAL_SOLUTIONS = [];
 
 export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initialSubCategory = 'study_material' }) {
   // ── 3 Sub Categories: 'study_material' | 'question_paper' | 'solutions' ──
@@ -189,6 +168,10 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
 
   const [copiedLink, setCopiedLink] = useState(false);
   const [successToast, setSuccessToast] = useState('');
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadedCloudMeta, setUploadedCloudMeta] = useState(null);
 
   // Reverse Closing Animation States
   const [isClosing, setIsClosing] = useState(false);
@@ -268,13 +251,49 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
-  // Convert Google Drive view links to preview
-  const formatAttachmentUrl = (url) => {
-    let clean = (url || '').trim();
-    if (clean.includes('drive.google.com/file/d/') && clean.includes('/view')) {
-      clean = clean.replace(/\/view(\?.*)?$/, '/preview');
+  // Upload file directly to Cloudinary
+  const handleCloudinaryFileSelect = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadError('');
+    setIsUploadingFile(true);
+    setUploadProgress(0);
+
+    try {
+      const folderMap = {
+        study_material: 'study-materials',
+        question_paper: 'question-papers',
+        solutions: 'solutions'
+      };
+      const uploaded = await uploadFileToCloudinary(file, {
+        folder: folderMap[activeSubCategory] || 'uploads',
+        onProgress: (evt) => {
+          if (typeof evt?.progress === 'number') {
+            setUploadProgress(Math.round(evt.progress));
+          }
+        }
+      });
+
+      setNewAttachmentUrl(uploaded.url);
+      setUploadedCloudMeta({
+        publicId: uploaded.publicId,
+        resourceType: uploaded.resourceType,
+        fileName: file.name,
+        size: uploaded.bytes ? `${Math.max(1, Math.round(uploaded.bytes / 1024))} KB` : ''
+      });
+      if (!newTitle.trim()) {
+        setNewTitle(file.name.replace(/\.[^.]+$/, ''));
+      }
+      setUploadProgress(100);
+      setSuccessToast(`✓ Uploaded "${file.name}" to Cloudinary!`);
+      setTimeout(() => setSuccessToast(''), 3500);
+    } catch (err) {
+      setUploadError(err?.message || 'Cloudinary upload failed. Check server connection or paste a direct link below.');
+    } finally {
+      setIsUploadingFile(false);
+      e.target.value = '';
     }
-    return clean || 'https://drive.google.com/file/d/1fRm5DBtyZYxEYMpTtQ2ujCBvME4zz749/preview';
   };
 
   // Unified Add Item Handler
@@ -282,8 +301,18 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
     e.preventDefault();
     if (!newTitle.trim()) return;
 
-    const attachment = formatAttachmentUrl(newAttachmentUrl);
+    const attachment = (newAttachmentUrl || '').trim();
+    if (!attachment) {
+      setUploadError('Please upload a file to Cloudinary first.');
+      return;
+    }
     const dateFormatted = newDate || new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const cloudFields = uploadedCloudMeta
+      ? {
+          cloudinaryPublicId: uploadedCloudMeta.publicId,
+          cloudinaryResourceType: uploadedCloudMeta.resourceType
+        }
+      : {};
 
     if (activeSubCategory === 'study_material') {
       const newMat = {
@@ -293,12 +322,20 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
         course: newCourse,
         chapter: newChapter.trim() || 'General Unit',
         type: newType,
-        size: newType === 'Video' ? 'Video Stream' : 'PDF Document',
+        size: uploadedCloudMeta?.size || (newType === 'Video' ? 'Video Stream' : 'PDF Document'),
         date: dateFormatted,
         attachmentUrl: attachment,
-        description: newDescription.trim() || 'Study material uploaded by ASPIRE Admin.'
+        description: newDescription.trim() || 'Study material uploaded by ASPIRE Admin.',
+        ...cloudFields
       };
       setStudyMaterials([newMat, ...studyMaterials]);
+      publishTargetedNotice({
+        title: `📚 New Study Material: ${newMat.title}`,
+        message: `${newMat.subject} (${newMat.chapter}) has been uploaded for ${newMat.course} students.`,
+        category: 'Material',
+        courses: newMat.course ? [newMat.course] : ['All Courses'],
+        targetRoles: ['student', 'parent']
+      });
       setSuccessToast(`✓ Study Material "${newMat.title}" added successfully!`);
     } else if (activeSubCategory === 'question_paper') {
       const newTest = {
@@ -313,10 +350,20 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
         passingMarks: Number(newPassingMarks) || 35,
         status: 'Upcoming',
         type: 'Question Paper',
+        size: uploadedCloudMeta?.size || 'PDF Paper',
         attachmentUrl: attachment,
-        instructions: newInstructions.trim() || 'All questions compulsory.'
+        instructions: newInstructions.trim() || 'All questions compulsory.',
+        ...cloudFields
       };
       setQuestionPapers([newTest, ...questionPapers]);
+      publishTargetedNotice({
+        title: `📝 New Question Paper: ${newTest.title}`,
+        message: `${newTest.subject} (${newTest.duration}, ${newTest.maxMarks} marks) scheduled for ${newTest.course} on ${newTest.date}.`,
+        category: 'Test',
+        courses: newTest.course ? [newTest.course] : ['All Courses'],
+        targetRoles: ['student', 'parent'],
+        priority: 'high'
+      });
       setSuccessToast(`✓ Question Paper "${newTest.title}" published successfully!`);
     } else if (activeSubCategory === 'solutions') {
       const newSol = {
@@ -326,11 +373,20 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
         course: newCourse,
         relatedPaper: newRelatedPaper.trim() || 'Question Paper',
         type: newType,
+        size: uploadedCloudMeta?.size || 'PDF Solution',
         date: dateFormatted,
         attachmentUrl: attachment,
-        description: newDescription.trim() || 'Solution key uploaded by ASPIRE Admin.'
+        description: newDescription.trim() || 'Solution key uploaded by ASPIRE Admin.',
+        ...cloudFields
       };
       setSolutions([newSol, ...solutions]);
+      publishTargetedNotice({
+        title: `💡 New Solution Key: ${newSol.title}`,
+        message: `Solutions for ${newSol.relatedPaper} (${newSol.subject}) uploaded for ${newSol.course}.`,
+        category: 'Solution',
+        courses: newSol.course ? [newSol.course] : ['All Courses'],
+        targetRoles: ['student', 'parent']
+      });
       setSuccessToast(`✓ Solution "${newSol.title}" uploaded successfully!`);
     }
 
@@ -340,6 +396,9 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
     setNewAttachmentUrl('');
     setNewDescription('');
     setNewRelatedPaper('');
+    setUploadedCloudMeta(null);
+    setUploadError('');
+    setUploadProgress(0);
     setShowAddForm(false);
     setTimeout(() => setSuccessToast(''), 3500);
   };
@@ -347,6 +406,22 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
   // Unified Delete Handler
   const handleDeleteItem = (id, e) => {
     e?.stopPropagation();
+    const targetList = activeSubCategory === 'study_material'
+      ? studyMaterials
+      : activeSubCategory === 'question_paper'
+        ? questionPapers
+        : solutions;
+    const itemToRemove = (targetList || []).find(item => item.id === id);
+
+    if (itemToRemove?.cloudinaryPublicId) {
+      deleteCloudinaryFile({
+        publicId: itemToRemove.cloudinaryPublicId,
+        resourceType: itemToRemove.cloudinaryResourceType || 'auto'
+      }).catch((err) => {
+        console.warn('[Cloudinary] Asset cleanup notice:', err?.message);
+      });
+    }
+
     if (activeSubCategory === 'study_material') {
       setStudyMaterials(prev => prev.filter(m => m.id !== id));
     } else if (activeSubCategory === 'question_paper') {
@@ -877,25 +952,24 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
             {/* Attachment Actions */}
             {selectedItem.attachmentUrl && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <a
-                  href={selectedItem.attachmentUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => openDocumentExternally(selectedItem.attachmentUrl)}
                   className="btn-primary"
                   style={{
                     padding: '12px',
                     fontSize: '13px',
-                    textDecoration: 'none',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '6px',
                     borderRadius: '10px',
-                    fontWeight: 800
+                    fontWeight: 800,
+                    cursor: 'pointer'
                   }}
                 >
-                  <ExternalLink size={16} /> Open & View Document
-                </a>
+                  <ExternalLink size={16} /> Open in Browser / PDF Reader
+                </button>
 
                 <button
                   type="button"
@@ -1191,27 +1265,68 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
               </div>
             )}
 
-            {/* Document Link Input */}
-            <div>
-              <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--brand-900)', display: 'block', marginBottom: '4px' }}>
-                Document / File Link (Google Drive / Web PDF)
-              </label>
-              <input
-                type="url"
-                placeholder="https://drive.google.com/file/d/.../view"
-                value={newAttachmentUrl}
-                onChange={e => setNewAttachmentUrl(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
+            {/* Cloudinary Direct File Upload */}
+            <div style={{
+              padding: '12px',
+              borderRadius: '10px',
+              border: `1.5px dashed ${newAttachmentUrl ? '#22c55e' : '#93c5fd'}`,
+              background: newAttachmentUrl ? '#f0fdf4' : '#eff6ff',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <div>
+                  <span style={{ fontSize: '12px', fontWeight: 800, color: 'var(--brand-900)', display: 'block' }}>
+                    Upload File *
+                  </span>
+                  <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                    PDF, Video, Image, or Docs • Opens in browser / PDF reader
+                  </span>
+                </div>
+                <label style={{
+                  background: isUploadingFile ? '#94a3b8' : 'var(--brand-800)',
+                  color: '#ffffff',
+                  padding: '8px 12px',
                   borderRadius: '8px',
-                  border: '1px solid var(--border)',
-                  fontSize: '13px'
-                }}
-              />
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px', display: 'block' }}>
-                Tip: Google Drive share links are automatically configured for secure preview.
-              </span>
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: isUploadingFile ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  flexShrink: 0
+                }}>
+                  <UploadCloud size={15} />
+                  <span>{isUploadingFile ? `Uploading ${uploadProgress}%` : newAttachmentUrl ? 'Change File' : 'Choose File'}</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.ppt,.pptx,.mp4,.webm,.png,.jpg,.jpeg"
+                    disabled={isUploadingFile}
+                    onChange={handleCloudinaryFileSelect}
+                    style={{ display: 'none' }}
+                  />
+                </label>
+              </div>
+              {isUploadingFile && (
+                <div style={{ width: '100%', height: '6px', background: '#dbeafe', borderRadius: '9999px', overflow: 'hidden' }}>
+                  <div style={{ width: `${uploadProgress}%`, height: '100%', background: '#0284c7', transition: 'width 0.2s ease' }} />
+                </div>
+              )}
+              {newAttachmentUrl && !isUploadingFile && (
+                <div style={{ fontSize: '11.5px', color: '#15803d', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Check size={14} />
+                  <span>
+                    Ready: {uploadedCloudMeta?.fileName || 'Uploaded file'}
+                    {uploadedCloudMeta?.size ? ` (${uploadedCloudMeta.size})` : ''}
+                  </span>
+                </div>
+              )}
+              {uploadError && (
+                <span style={{ fontSize: '11px', color: '#dc2626', fontWeight: 600 }}>
+                  {uploadError}
+                </span>
+              )}
             </div>
 
             {/* Description Input */}

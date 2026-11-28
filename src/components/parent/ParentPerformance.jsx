@@ -497,7 +497,7 @@ export default function ParentPerformance({ onOpenTestPaper }) {
               {onOpenTestPaper && (
                 <button
                   type="button"
-                  onClick={() => onOpenTestPaper({ title: test.title, subtitle: `${test.subject} • ${test.date}` })}
+                  onClick={() => onOpenTestPaper({ title: test.title, subtitle: `${test.subject} • ${test.date}`, attachmentUrl: test.attachmentUrl || test.paperUrl })}
                   style={{
                     marginTop: '12px',
                     width: '100%',

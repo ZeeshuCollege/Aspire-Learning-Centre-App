@@ -1,10 +1,9 @@
 /**
  * ASPIRE Learning Centre - Fee Management Service
  * Manages student fee records, progress calculations, amount formatting (k and L),
- * persistent storage directly in Supabase Backend Database, and alerts dispatch.
+ * persistent local storage, and alerts dispatch.
  */
 
-import { supabase } from './supabaseClient.js';
 import { getStoredStudents } from './userAuthStore.js';
 import { broadcastDataChange } from './syncEvents.js';
 
@@ -13,7 +12,7 @@ export const FEES_STORAGE_KEY = 'aspire_fees_records_v1';
 /**
  * Format amounts according to ASPIRE rules:
  * - Use 'L' for Lakh (>= 1,00,000) e.g., 100000 -> 1L, 150000 -> 1.5L
- * - Use 'k' for Thousands (>= 1,00,000) e.g., 11000 -> 11k, 20000 -> 20k
+ * - Use 'k' for Thousands (>= 1,000) e.g., 11000 -> 11k, 20000 -> 20k
  * - Pure numbers for < 1000
  */
 export function formatFeeAmount(val) {
@@ -131,151 +130,36 @@ export const DEFAULT_FEE_RECORDS = [];
 let runtimeFeeCache = null;
 
 /**
- * Sync individual record directly into Supabase backend database
+ * Sync local fee ledger with locally registered students
  */
-export async function syncFeeToSupabaseBackend(record) {
-  if (!record) return;
-
-  try {
-    // 1. Try upserting to dedicated student_fees table if available
-    const { error: feeErr } = await supabase
-      .from('student_fees')
-      .upsert({
-        id: record.id || `fee-${Date.now()}`,
-        name: record.name,
-        roll: record.roll || record.rollNumber || '—',
-        course: record.course || '12th Science',
-        total_fee: Number(record.totalFee) || 0,
-        paid_fee: Number(record.paidFee) || 0,
-        is_fully_paid: Boolean(record.isFullyPaid),
-        last_payment_date: record.lastPaymentDate || '—',
-        remarks: record.remarks || '',
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'id' });
-
-    if (!feeErr) {
-      console.log(`[Supabase Fee DB] Record "${record.name}" synced to student_fees table.`);
-    }
-  } catch (err) {
-    // student_fees table might not be created yet, fallback to profiles table
-  }
-
-  try {
-    // 2. Sync to Supabase public.profiles table
-    const feePayload = {
-      totalFee: Number(record.totalFee) || 0,
-      paidFee: Number(record.paidFee) || 0,
-      isFullyPaid: Boolean(record.isFullyPaid),
-      lastPaymentDate: record.lastPaymentDate || '—',
-      remarks: record.remarks || ''
-    };
-
-    // Update by ID or by name/email
-    const query = supabase.from('profiles').update({
-      batches: JSON.stringify(feePayload),
-      course: record.course || undefined,
-      updated_at: new Date().toISOString()
-    });
-
-    if (record.id && record.id.includes('-') && record.id.length > 20) {
-      await query.eq('id', record.id);
-    } else {
-      await query.or(`full_name.eq.${record.name},email.eq.${record.email || ''}`);
-    }
-  } catch (profErr) {
-    console.warn('[Supabase Fee DB] Profiles sync notice:', profErr?.message);
-  }
-}
-
-/**
- * Fetch all fee records live from Supabase Backend Database
- */
-export async function fetchFeesFromSupabase() {
+export async function syncStoredFeesWithStudents() {
   const map = new Map();
 
-  // 1. Populate default records first
   DEFAULT_FEE_RECORDS.forEach(item => {
     map.set(item.id || item.name, { ...item });
   });
 
-  // 2. Fetch from Supabase student_fees table (if created)
-  try {
-    const { data: dbFees, error: dbErr } = await supabase
-      .from('student_fees')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (!dbErr && Array.isArray(dbFees) && dbFees.length > 0) {
-      dbFees.forEach(row => {
-        const item = {
-          id: row.id,
-          name: row.name,
-          roll: row.roll || '—',
-          rollNumber: row.roll || '—',
-          course: row.course || '12th Science',
-          totalFee: Number(row.total_fee) || 0,
-          paidFee: Number(row.paid_fee) || 0,
-          isFullyPaid: Boolean(row.is_fully_paid) || (Number(row.paid_fee) >= Number(row.total_fee) && Number(row.total_fee) > 0),
-          lastPaymentDate: row.last_payment_date || '—',
-          remarks: row.remarks || ''
-        };
-        map.set(item.id || item.name, item);
-      });
+  const existingFees = getStoredFees();
+  existingFees.forEach(item => {
+    if (item) {
+      map.set(item.id || item.name, { ...item });
     }
-  } catch (e) {}
+  });
 
-  // 3. Fetch from Supabase public.profiles table (role = 'student')
-  try {
-    const { data: profiles, error: pErr } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('role', 'student');
-
-    if (!pErr && Array.isArray(profiles)) {
-      profiles.forEach(p => {
-        const key = p.id || p.full_name;
-        const existing = map.get(key);
-        let feeData = null;
-        if (p.batches) {
-          try {
-            feeData = JSON.parse(p.batches);
-          } catch (e) {}
-        }
-
-        const total = feeData?.totalFee !== undefined ? Number(feeData.totalFee) : (existing?.totalFee || 0);
-        const paid = feeData?.paidFee !== undefined ? Math.min(total, Number(feeData.paidFee)) : (existing?.paidFee || 0);
-
-        map.set(key, {
-          id: p.id,
-          name: p.full_name,
-          roll: p.roll_number || existing?.roll || '—',
-          rollNumber: p.roll_number || existing?.rollNumber || '—',
-          course: p.course || existing?.course || 'JEE',
-          email: p.email,
-          totalFee: total,
-          paidFee: paid,
-          isFullyPaid: feeData?.isFullyPaid !== undefined ? feeData.isFullyPaid : (paid >= total && total > 0),
-          lastPaymentDate: feeData?.lastPaymentDate || existing?.lastPaymentDate || '—',
-          remarks: feeData?.remarks || existing?.remarks || 'Enrolled in Supabase'
-        });
-      });
-    }
-  } catch (e) {}
-
-  // Also include any locally registered students in auth store
   try {
     const stored = getStoredStudents();
     if (Array.isArray(stored)) {
       stored.forEach(std => {
         const key = std.id || std.name;
         if (!map.has(key)) {
+          const defaultTotal = getDefaultFeeForCourse(std.course || 'JEE');
           map.set(key, {
             id: std.id,
             name: std.name,
             roll: std.roll || std.rollNumber || '—',
             rollNumber: std.rollNumber || std.roll || '—',
             course: std.course || 'JEE',
-            totalFee: 0,
+            totalFee: defaultTotal,
             paidFee: 0,
             isFullyPaid: false,
             lastPaymentDate: '—',
@@ -288,7 +172,6 @@ export async function fetchFeesFromSupabase() {
 
   const list = Array.from(map.values());
   runtimeFeeCache = list;
-  // Cache copy for instant offline boot
   try { localStorage.setItem(FEES_STORAGE_KEY, JSON.stringify(list)); } catch (e) {}
   return list;
 }
@@ -316,7 +199,7 @@ export function getStoredFees() {
 }
 
 /**
- * Save fee list to runtime cache and async persist to Supabase
+ * Save fee list to runtime cache and persistent local storage
  */
 export function saveStoredFees(feesList) {
   runtimeFeeCache = feesList;
@@ -328,25 +211,22 @@ export function saveStoredFees(feesList) {
 
 /**
  * Update a student's fees details (e.g. edit paid fees from 11k to 15k out of 20k)
- * Stores directly in Supabase Backend Database.
  */
 export function updateStudentFeeRecord(studentId, updates) {
   const current = getStoredFees();
-  let updatedRecord = null;
 
   const updatedList = current.map(item => {
     if (item.id === studentId || item.name === studentId) {
       const newTotal = updates.totalFee !== undefined ? Math.max(0, Number(updates.totalFee)) : item.totalFee;
       let newPaid = updates.paidFee !== undefined ? Math.max(0, Number(updates.paidFee)) : item.paidFee;
-      // Requirement: The maximum value which can be added to paid fees is the total fees value
       if (newPaid > newTotal) {
         newPaid = newTotal;
       }
-      const fullPaid = updates.isFullyPaid !== undefined 
-        ? updates.isFullyPaid 
+      const fullPaid = updates.isFullyPaid !== undefined
+        ? updates.isFullyPaid
         : (newPaid >= newTotal && newTotal > 0);
 
-      updatedRecord = {
+      return {
         ...item,
         ...updates,
         totalFee: newTotal,
@@ -354,62 +234,44 @@ export function updateStudentFeeRecord(studentId, updates) {
         isFullyPaid: fullPaid,
         lastPaymentDate: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
       };
-      return updatedRecord;
     }
     return item;
   });
 
   saveStoredFees(updatedList);
-
-  // Write directly to Supabase Backend
-  if (updatedRecord) {
-    syncFeeToSupabaseBackend(updatedRecord);
-  }
-
   return updatedList;
 }
 
 /**
  * Mark a student's fees as Full Paid
- * Stores directly in Supabase Backend Database.
  */
 export function markStudentAsFullPaid(studentId) {
   const current = getStoredFees();
-  let updatedRecord = null;
 
   const updatedList = current.map(item => {
     if (item.id === studentId || item.name === studentId) {
-      updatedRecord = {
+      return {
         ...item,
         paidFee: item.totalFee,
         isFullyPaid: true,
         lastPaymentDate: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
         remarks: 'Marked Fully Paid by Admin'
       };
-      return updatedRecord;
     }
     return item;
   });
 
   saveStoredFees(updatedList);
-
-  // Write directly to Supabase Backend
-  if (updatedRecord) {
-    syncFeeToSupabaseBackend(updatedRecord);
-  }
-
   return updatedList;
 }
 
 /**
  * Add a new manual fee entry by Admin
- * Stores directly in Supabase Backend Database.
  */
 export function addManualFeeRecord(record) {
   const fees = getStoredFees();
   const total = Math.max(0, Number(record.totalFee) || 0);
   const rawPaid = Math.max(0, Number(record.paidFee) || 0);
-  // Maximum value which can be added to paid fees is the total fees value
   const paid = Math.min(total, rawPaid);
   const isFull = paid >= total && total > 0;
 
@@ -428,9 +290,6 @@ export function addManualFeeRecord(record) {
 
   const updatedList = [newEntry, ...fees];
   saveStoredFees(updatedList);
-
-  // Write directly to Supabase Backend
-  syncFeeToSupabaseBackend(newEntry);
 
   return { updatedList, newEntry };
 }
@@ -453,8 +312,8 @@ export function sendFeeNotificationAlert(student) {
 
   const notice = {
     id: `fee-alert-${student.id}-${Date.now()}`,
-    title: isCleared 
-      ? `✅ Fee Clearance Receipt: ${student.name}` 
+    title: isCleared
+      ? `✅ Fee Clearance Receipt: ${student.name}`
       : `⚠️ Fee Account Alert: ${student.name}`,
     message: isCleared
       ? `Full Fee Notification for ${student.name} (${student.course}): All fees totaling ₹${total.toLocaleString('en-IN')} (${totalFormatted}) have been fully settled (${fractionStr}). Account is in good standing.`
@@ -466,7 +325,11 @@ export function sendFeeNotificationAlert(student) {
     read: false,
     studentId: student.id,
     studentName: student.name,
-    courses: [student.course, 'All Courses'],
+    targetStudentId: student.id,
+    targetStudentName: student.name,
+    targetStudentEmail: student.email,
+    targetRoles: ['student', 'parent'],
+    courses: student.course ? [student.course] : ['All Courses'],
     feeDetails: {
       totalFee: total,
       paidFee: paid,
@@ -476,7 +339,6 @@ export function sendFeeNotificationAlert(student) {
     }
   };
 
-  // Broadcast event
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('aspire:fee-alert', {
       detail: { notice, student }
@@ -488,7 +350,6 @@ export function sendFeeNotificationAlert(student) {
 
 /**
  * Automatically create or update student fee ledger entry when enrolled
- * Connects directly to the Fees section and Supabase backend.
  */
 export function createOrUpdateStudentFeeRecord(studentData) {
   if (!studentData || !studentData.name) return null;
@@ -502,8 +363,8 @@ export function createOrUpdateStudentFeeRecord(studentData) {
   const paid = Math.min(total, Math.max(0, rawPaid));
   const isFull = (paid >= total && total > 0) || Boolean(studentData.isFullyPaid);
 
-  const existingIdx = currentFees.findIndex(f => 
-    (studentData.id && f.id === studentData.id) || 
+  const existingIdx = currentFees.findIndex(f =>
+    (studentData.id && f.id === studentData.id) ||
     (studentData.roll && (f.roll === studentData.roll || f.rollNumber === studentData.roll)) ||
     f.name.toLowerCase().trim() === studentData.name.toLowerCase().trim()
   );
@@ -543,7 +404,6 @@ export function createOrUpdateStudentFeeRecord(studentData) {
   }
 
   saveStoredFees(updatedList);
-  syncFeeToSupabaseBackend(newOrUpdatedRecord);
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('aspire:fee-alert', { detail: { record: newOrUpdatedRecord } }));

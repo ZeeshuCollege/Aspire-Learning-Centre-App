@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { Trash2, AlertTriangle, X, ShieldAlert, CheckCircle2 } from 'lucide-react';
-import { supabase } from '../../lib/supabaseClient';
+import { Trash2, X, CheckCircle2 } from 'lucide-react';
 
 export default function DeleteAccountModal({ isOpen, onClose, user, onAccountDeleted }) {
   const [confirmed, setConfirmed] = useState(false);
@@ -32,26 +31,7 @@ export default function DeleteAccountModal({ isOpen, onClose, user, onAccountDel
     setErrorMsg('');
 
     try {
-      // 1. Delete from Supabase profiles table
-      if (user?.id) {
-        await supabase
-          .from('profiles')
-          .delete()
-          .eq('id', user.id);
-
-        // Delete from student_fees table as well
-        await supabase
-          .from('student_fees')
-          .delete()
-          .eq('id', user.id);
-      } else if (user?.email) {
-        await supabase
-          .from('profiles')
-          .delete()
-          .eq('email', user.email);
-      }
-
-      // 2. Clean up all local stored session and profile data
+      // Clean up all local stored session, credential, and profile data
       try {
         localStorage.removeItem('aspire_current_user');
         localStorage.removeItem('aspire_user_role');
@@ -60,7 +40,7 @@ export default function DeleteAccountModal({ isOpen, onClose, user, onAccountDel
         localStorage.removeItem('aspire_parent_profile');
         localStorage.removeItem('aspire_teacher_profile');
         localStorage.removeItem('aspire_user_course');
-        
+
         // Log deletion request for compliance auditing
         const requests = JSON.parse(localStorage.getItem('aspire_deletion_requests') || '[]');
         requests.push({
@@ -71,11 +51,30 @@ export default function DeleteAccountModal({ isOpen, onClose, user, onAccountDel
         });
         localStorage.setItem('aspire_deletion_requests', JSON.stringify(requests));
 
-        const creds = JSON.parse(localStorage.getItem('aspire_creds_v1') || '{}');
         if (user?.email) {
-          delete creds[user.email.toLowerCase()];
+          const lowerEmail = user.email.toLowerCase();
+          const creds = JSON.parse(localStorage.getItem('aspire_creds_v1') || '{}');
+          delete creds[lowerEmail];
           localStorage.setItem('aspire_creds_v1', JSON.stringify(creds));
+
+          const users = JSON.parse(localStorage.getItem('aspire_users_v1') || '{}');
+          delete users[lowerEmail];
+          localStorage.setItem('aspire_users_v1', JSON.stringify(users));
         }
+
+        const filterOutUser = (key) => {
+          const list = JSON.parse(localStorage.getItem(key) || '[]');
+          if (!Array.isArray(list)) return;
+          const next = list.filter(
+            (item) =>
+              item?.id !== user?.id &&
+              (!user?.email || (item?.email || '').toLowerCase() !== user.email.toLowerCase())
+          );
+          localStorage.setItem(key, JSON.stringify(next));
+        };
+        filterOutUser('aspire_students_list');
+        filterOutUser('aspire_teachers_list');
+        filterOutUser('aspire_parents_list');
       } catch (e) {}
 
       setSuccessMsg('Your account and associated academic records have been permanently deleted.');

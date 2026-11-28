@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  X, User, Mail, Phone, BookOpen, Heart, ShieldCheck,
+  X, Mail, Phone, BookOpen, Heart, ShieldCheck,
   Copy, Check, ChevronRight, Trash2, Users, GraduationCap,
-  Calendar, Award, DollarSign, CheckCircle2, Clock, Eye, EyeOff,
-  AlertCircle
+  Award, DollarSign, CheckCircle2
 } from 'lucide-react';
 import { getStoredFees, formatFeeFraction } from '../../lib/feeService';
 import { getUserPassword } from '../../lib/userAuthStore';
@@ -127,12 +127,12 @@ export default function AdminUserDetailsModal({
 
   const RoleIcon = roleConfig.icon;
 
-  return (
+  const modalContent = (
     <div
       className={`modal-backdrop-05s ${isClosing ? 'closing' : ''}`}
       onClick={(e) => { if (e.target === e.currentTarget) handleClose(); }}
       style={{
-        zIndex: 1050,
+        zIndex: 10020,
         position: 'fixed',
         top: 0,
         left: 0,
@@ -1088,4 +1088,6 @@ export default function AdminUserDetailsModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

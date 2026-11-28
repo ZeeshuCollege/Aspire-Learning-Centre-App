@@ -1,28 +1,4 @@
-import { supabase } from './supabaseClient';
 import { broadcastDataChange } from './syncEvents';
-
-/**
- * SQL Schema for Supabase SQL Editor:
- * 
- * CREATE TABLE IF NOT EXISTS attendance_records (
- *   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
- *   batch_id TEXT NOT NULL,
- *   batch_name TEXT NOT NULL,
- *   subject TEXT NOT NULL,
- *   date DATE NOT NULL DEFAULT CURRENT_DATE,
- *   time TEXT,
- *   teacher_name TEXT,
- *   student_id TEXT NOT NULL,
- *   student_name TEXT NOT NULL,
- *   roll TEXT,
- *   status TEXT NOT NULL CHECK (status IN ('Present', 'Absent')),
- *   locked BOOLEAN DEFAULT TRUE,
- *   updated_by TEXT DEFAULT 'teacher', -- 'teacher' or 'admin'
- *   created_at TIMESTAMPTZ DEFAULT NOW(),
- *   updated_at TIMESTAMPTZ DEFAULT NOW(),
- *   UNIQUE (batch_id, student_id, date)
- * );
- */
 
 const STORAGE_KEY = 'aspire_attendance_records_v1';
 const LOCKED_KEY = 'aspire_attendance_locked_batches_v1';
@@ -97,44 +73,13 @@ export const isBatchAttendanceLocked = (batchId, dateStr = getTodayDateKey()) =>
  * Get attendance records for a batch on a given date
  */
 export const getBatchAttendance = async (batchId, dateStr = getTodayDateKey()) => {
-  // 1. Try fetching from Supabase
-  try {
-    if (supabase) {
-      const { data, error } = await supabase
-        .from('attendance_records')
-        .select('*')
-        .eq('batch_id', String(batchId))
-        .eq('date', dateStr);
-
-      if (!error && data && data.length > 0) {
-        // Sync to local cache
-        const local = getLocalRecords();
-        const otherRecords = local.filter(r => !(String(r.batch_id) === String(batchId) && r.date === dateStr));
-        saveLocalRecords([...otherRecords, ...data]);
-        
-        // Update locked status if any records are marked locked
-        const isAnyLocked = data.some(r => r.locked);
-        if (isAnyLocked) {
-          setBatchLocked(batchId, dateStr, {
-            time: data[0].time,
-            teacherName: data[0].teacher_name
-          });
-        }
-        return data;
-      }
-    }
-  } catch (err) {
-    console.warn('Supabase fetch failed or table not created yet; falling back to local cache', err);
-  }
-
-  // 2. Fallback to local cache
   const local = getLocalRecords();
   return local.filter(r => String(r.batch_id) === String(batchId) && r.date === dateStr);
 };
 
 /**
  * Save & Lock batch attendance (Teacher Submission)
- * Writes to Supabase and persistent local storage
+ * Writes to persistent local storage and broadcasts sync events
  */
 export const saveBatchAttendance = async ({
   batchId,
@@ -165,7 +110,7 @@ export const saveBatchAttendance = async ({
     updated_at: new Date().toISOString()
   }));
 
-  // 1. Save to local storage cache immediately
+  // Save to local storage immediately
   const local = getLocalRecords();
   const filtered = local.filter(r => !(String(r.batch_id) === String(batchId) && r.date === dateStr));
   saveLocalRecords([...filtered, ...recordsToSave]);
@@ -177,21 +122,6 @@ export const saveBatchAttendance = async ({
     batchName,
     subject
   });
-
-  // 2. Persist to Supabase if available
-  try {
-    if (supabase) {
-      const { error } = await supabase
-        .from('attendance_records')
-        .upsert(recordsToSave, { onConflict: 'batch_id,student_id,date' });
-
-      if (error) {
-        console.warn('Supabase upsert warning (table might need creation in SQL editor):', error.message);
-      }
-    }
-  } catch (err) {
-    console.warn('Could not sync attendance to Supabase (offline or unconfigured table):', err);
-  }
 
   // Broadcast real-time update event
   window.dispatchEvent(new CustomEvent('aspire:attendance-updated', {
@@ -247,23 +177,6 @@ export const updateAttendanceByAdmin = async ({
 
   if (updatedRecord) {
     saveLocalRecords(newRecords);
-
-    // Update in Supabase
-    try {
-      if (supabase) {
-        await supabase
-          .from('attendance_records')
-          .update({
-            status: newStatus,
-            updated_by: 'admin',
-            updated_at: new Date().toISOString()
-          })
-          .eq('student_id', String(studentId))
-          .eq('date', dateStr);
-      }
-    } catch (err) {
-      console.warn('Could not update Supabase record from admin:', err);
-    }
 
     // Broadcast change
     window.dispatchEvent(new CustomEvent('aspire:attendance-updated', {

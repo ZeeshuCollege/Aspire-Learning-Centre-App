@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "670741891351",
+    "project_id": "aspire-app-cd6ce",
+    "storage_bucket": "aspire-app-cd6ce.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:670741891351:android:63673981bd34ca60cd4f52",
+        "android_client_info": {
+          "package_name": "com.aspire.learning"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC7wXLaEp_CRjirbIQWllS_DwRYTIGmCRM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

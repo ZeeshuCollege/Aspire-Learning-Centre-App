@@ -113,7 +113,7 @@ export default function StudyMaterial({ onOpenViewer }) {
           filtered.map(mat => (
             <div
               key={mat.id}
-              onClick={() => onOpenViewer({ title: mat.title, subtitle: `${mat.subject} • ${mat.chapter} (${mat.size})` })}
+              onClick={() => onOpenViewer({ title: mat.title, subtitle: `${mat.subject} • ${mat.chapter} (${mat.size})`, attachmentUrl: mat.attachmentUrl })}
               className="card card-hover"
               style={{ padding: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', borderRadius: '12px' }}
             >

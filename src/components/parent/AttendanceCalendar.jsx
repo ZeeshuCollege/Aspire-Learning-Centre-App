@@ -94,7 +94,7 @@ export default function AttendanceCalendar() {
 
   const presentCount = allLectures.filter(l => l.status === 'Present').length;
   const absentCount = allLectures.length - presentCount;
-  const attendanceRate = Math.round((presentCount / allLectures.length) * 100);
+  const attendanceRate = allLectures.length > 0 ? Math.round((presentCount / allLectures.length) * 100) : 0;
 
   const displayedLectures = allLectures.filter(l => {
     if (filter === 'present') return l.status === 'Present';

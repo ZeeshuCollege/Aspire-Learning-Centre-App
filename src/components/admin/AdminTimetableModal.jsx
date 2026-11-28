@@ -8,6 +8,7 @@ import { COURSE_OPTIONS, SUBJECT_OPTIONS } from './AdminStudyMaterialsModal';
 import { getStoredTeachers } from '../../lib/userAuthStore';
 import MobileDropdown from '../common/MobileDropdown';
 import { broadcastDataChange } from '../../lib/syncEvents';
+import { publishTargetedNotice } from '../../lib/notificationService';
 
 export const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -38,7 +39,207 @@ export const FACULTY_OPTIONS = [
 ];
 
 const HOURS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
-const MINUTES = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
+const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+const PERIODS = ['AM', 'PM'];
+const WHEEL_ITEM_HEIGHT = 32;
+
+function TimeWheelColumn({ items, value, onChange, ariaLabel }) {
+  const scrollRef = useRef(null);
+  const scrollTimerRef = useRef(null);
+  const isProgrammaticRef = useRef(false);
+
+  const selectedIndex = Math.max(0, items.indexOf(value));
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const targetTop = selectedIndex * WHEEL_ITEM_HEIGHT;
+    if (Math.abs(el.scrollTop - targetTop) > 2) {
+      isProgrammaticRef.current = true;
+      el.scrollTo({ top: targetTop, behavior: 'auto' });
+      const t = setTimeout(() => { isProgrammaticRef.current = false; }, 120);
+      return () => clearTimeout(t);
+    }
+  }, [selectedIndex]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
+
+  const handleScroll = () => {
+    if (isProgrammaticRef.current) return;
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      const el = scrollRef.current;
+      if (!el) return;
+      const idx = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / WHEEL_ITEM_HEIGHT)));
+      const nextVal = items[idx];
+      if (nextVal && nextVal !== value) {
+        onChange(nextVal);
+      }
+      const snappedTop = idx * WHEEL_ITEM_HEIGHT;
+      if (Math.abs(el.scrollTop - snappedTop) > 1) {
+        el.scrollTo({ top: snappedTop, behavior: 'smooth' });
+      }
+    }, 90);
+  };
+
+  const handleTapItem = (idx, item) => {
+    const el = scrollRef.current;
+    if (el) {
+      isProgrammaticRef.current = true;
+      el.scrollTo({ top: idx * WHEEL_ITEM_HEIGHT, behavior: 'smooth' });
+      setTimeout(() => { isProgrammaticRef.current = false; }, 220);
+    }
+    if (item !== value) onChange(item);
+  };
+
+  return (
+    <div style={{ position: 'relative', height: `${WHEEL_ITEM_HEIGHT * 3}px`, width: '44px', overflow: 'hidden' }}>
+      {/* Active center selection band */}
+      <div
+        style={{
+          position: 'absolute',
+          left: '2px',
+          right: '2px',
+          top: `${WHEEL_ITEM_HEIGHT}px`,
+          height: `${WHEEL_ITEM_HEIGHT}px`,
+          borderRadius: '7px',
+          background: 'rgba(37, 99, 235, 0.1)',
+          border: '1px solid #bfdbfe',
+          pointerEvents: 'none',
+          zIndex: 1
+        }}
+      />
+      <div
+        ref={scrollRef}
+        aria-label={ariaLabel}
+        onScroll={handleScroll}
+        className="time-wheel-scroll"
+        style={{
+          height: '100%',
+          overflowY: 'auto',
+          scrollSnapType: 'y mandatory',
+          overscrollBehaviorY: 'contain',
+          paddingTop: `${WHEEL_ITEM_HEIGHT}px`,
+          paddingBottom: `${WHEEL_ITEM_HEIGHT}px`,
+          position: 'relative',
+          zIndex: 2,
+          WebkitOverflowScrolling: 'touch'
+        }}
+      >
+        {items.map((item, idx) => {
+          const isActive = item === value;
+          return (
+            <button
+              key={item}
+              type="button"
+              onClick={() => handleTapItem(idx, item)}
+              style={{
+                width: '100%',
+                height: `${WHEEL_ITEM_HEIGHT}px`,
+                scrollSnapAlign: 'center',
+                border: 'none',
+                background: 'transparent',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: isActive ? '14px' : '12px',
+                fontWeight: isActive ? 800 : 500,
+                color: isActive ? 'var(--brand-900)' : '#94a3b8',
+                cursor: 'pointer',
+                padding: 0,
+                fontFamily: 'JetBrains Mono, monospace',
+                transition: 'color 0.12s ease, font-size 0.12s ease'
+              }}
+            >
+              {item}
+            </button>
+          );
+        })}
+      </div>
+      {/* Top & bottom subtle wheel fade masks */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: '22px',
+          background: 'linear-gradient(to bottom, rgba(248, 250, 252, 0.95), rgba(248, 250, 252, 0))',
+          pointerEvents: 'none',
+          zIndex: 3
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: '22px',
+          background: 'linear-gradient(to top, rgba(248, 250, 252, 0.95), rgba(248, 250, 252, 0))',
+          pointerEvents: 'none',
+          zIndex: 3
+        }}
+      />
+    </div>
+  );
+}
+
+function LectureTimeBlock({ label, hour, minute, period, onChangeHour, onChangeMinute, onChangePeriod }) {
+  return (
+    <div style={{
+      background: '#f8fafc',
+      border: '1px solid var(--border)',
+      borderRadius: '10px',
+      padding: '8px 6px',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: '4px'
+    }}>
+      <span style={{
+        fontSize: '10px',
+        fontWeight: 800,
+        color: 'var(--text-secondary)',
+        textTransform: 'uppercase',
+        letterSpacing: '0.04em'
+      }}>
+        {label}
+      </span>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
+        <TimeWheelColumn items={HOURS} value={hour} onChange={onChangeHour} ariaLabel={`${label} Hour`} />
+        <span style={{ fontWeight: 800, fontSize: '14px', color: 'var(--brand-900)', padding: '0 1px' }}>:</span>
+        <TimeWheelColumn items={MINUTES} value={minute} onChange={onChangeMinute} ariaLabel={`${label} Minute`} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginLeft: '4px' }}>
+          {PERIODS.map(p => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => onChangePeriod(p)}
+              style={{
+                padding: '5px 7px',
+                borderRadius: '6px',
+                border: period === p ? '1px solid var(--brand-800)' : '1px solid var(--border)',
+                background: period === p ? 'var(--brand-900)' : '#ffffff',
+                color: period === p ? '#ffffff' : 'var(--text-secondary)',
+                fontSize: '10px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                lineHeight: 1
+              }}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const DEFAULT_SLOTS = [
   { fromHour: '09', fromMinute: '00', fromPeriod: 'AM', tillHour: '10', tillMinute: '30', tillPeriod: 'AM' },
@@ -279,46 +480,6 @@ export default function AdminTimetableModal({ isOpen, onClose }) {
     });
   };
 
-  const handleTimeSlotChange = (index, slotStr) => {
-    try {
-      const [fromPart, tillPart] = slotStr.split(' - ');
-      const [fromTime, fromPeriod] = fromPart.trim().split(' ');
-      const [fromHour, fromMinute] = fromTime.split(':');
-      const [tillTime, tillPeriod] = tillPart.trim().split(' ');
-      const [tillHour, tillMinute] = tillTime.split(':');
-
-      setWeekData(prev => {
-        const currentDay = activeAddDay || 'Mon';
-        const dayData = (prev && prev[currentDay]) ? { ...prev[currentDay] } : { lectureCount: 2, lectures: [] };
-        const currentLecs = Array.isArray(dayData.lectures) ? [...dayData.lectures] : [];
-        
-        while (currentLecs.length <= index) {
-          currentLecs.push(createLectureSlot(selectedAddCourse, currentLecs.length));
-        }
-        
-        currentLecs[index] = {
-          ...(currentLecs[index] || createLectureSlot(selectedAddCourse, index)),
-          fromHour,
-          fromMinute,
-          fromPeriod,
-          tillHour,
-          tillMinute,
-          tillPeriod
-        };
-
-        return {
-          ...prev,
-          [currentDay]: {
-            ...dayData,
-            lectures: currentLecs
-          }
-        };
-      });
-    } catch (err) {
-      console.warn('Error parsing time slot:', err);
-    }
-  };
-
   const commitWeeklyTimetable = (completedWeekData) => {
     const newLecsToAdd = [];
     const configuredDays = [];
@@ -352,6 +513,13 @@ export default function AdminTimetableModal({ isOpen, onClose }) {
 
       setSelectedCourse(selectedAddCourse);
       setSelectedDay('All');
+      publishTargetedNotice({
+        title: `🗓️ Timetable Updated: ${selectedAddCourse}`,
+        message: `Weekly class schedule updated for ${selectedAddCourse} (${configuredDays.join(', ')}).`,
+        category: 'Timetable',
+        courses: selectedAddCourse ? [selectedAddCourse] : ['All Courses'],
+        targetRoles: ['student', 'parent']
+      });
       setToastMessage(`✓ Weekly timetable for ${selectedAddCourse} saved successfully! (${newLecsToAdd.length} lectures scheduled)`);
     } else {
       setToastMessage(`ℹ Weekly timetable setup finished for ${selectedAddCourse}`);
@@ -1022,18 +1190,32 @@ export default function AdminTimetableModal({ isOpen, onClose }) {
                       placeholder="Select Faculty"
                     />
 
-                    {/* Time Slot Selection */}
-                    <MobileDropdown
-                      label="Timing Selection (From - To) *"
-                      title={`Select Time Slot (Lecture #${idx + 1})`}
-                      options={DEFAULT_SLOTS.map(slot => {
-                        const val = `${slot.fromHour}:${slot.fromMinute} ${slot.fromPeriod} - ${slot.tillHour}:${slot.tillMinute} ${slot.tillPeriod}`;
-                        return { value: val, label: val };
-                      })}
-                      value={`${lec.fromHour}:${lec.fromMinute} ${lec.fromPeriod} - ${lec.tillHour}:${lec.tillMinute} ${lec.tillPeriod}`}
-                      onChange={val => handleTimeSlotChange(idx, val)}
-                      placeholder="Select Timing"
-                    />
+                    {/* Time Slot Scroller (Hours & Minutes Wheel) */}
+                    <div>
+                      <label style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                        Timing Selection (Scroll Hours &amp; Minutes) *
+                      </label>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                        <LectureTimeBlock
+                          label="From"
+                          hour={lec.fromHour || '09'}
+                          minute={lec.fromMinute || '00'}
+                          period={lec.fromPeriod || 'AM'}
+                          onChangeHour={val => handleLectureFieldChange(idx, 'fromHour', val)}
+                          onChangeMinute={val => handleLectureFieldChange(idx, 'fromMinute', val)}
+                          onChangePeriod={val => handleLectureFieldChange(idx, 'fromPeriod', val)}
+                        />
+                        <LectureTimeBlock
+                          label="To"
+                          hour={lec.tillHour || '10'}
+                          minute={lec.tillMinute || '30'}
+                          period={lec.tillPeriod || 'AM'}
+                          onChangeHour={val => handleLectureFieldChange(idx, 'tillHour', val)}
+                          onChangeMinute={val => handleLectureFieldChange(idx, 'tillMinute', val)}
+                          onChangePeriod={val => handleLectureFieldChange(idx, 'tillPeriod', val)}
+                        />
+                      </div>
+                    </div>
                   </div>
                 ))}
               </div>

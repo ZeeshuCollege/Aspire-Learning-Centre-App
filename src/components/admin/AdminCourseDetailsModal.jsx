@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X, ArrowLeft, Edit3, Save, Plus, Trash2, BookOpen,
-  Users, Check, CheckCircle2, ChevronRight, GraduationCap,
-  Award, AlertCircle
+  Users, Check, CheckCircle2, GraduationCap
 } from 'lucide-react';
 import { SUBJECT_OPTIONS } from './AdminStudyMaterialsModal';
 
@@ -147,12 +147,12 @@ export default function AdminCourseDetailsModal({
     ...faculty
   ])).filter(Boolean);
 
-  return (
+  const modalContent = (
     <div
       className={`modal-backdrop-05s ${isClosing ? 'closing' : ''}`}
       onClick={(e) => { if (e.target === e.currentTarget) handleClose(); }}
       style={{
-        zIndex: 1100,
+        zIndex: 10020,
         position: 'fixed',
         top: 0,
         left: 0,
@@ -863,4 +863,6 @@ export default function AdminCourseDetailsModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

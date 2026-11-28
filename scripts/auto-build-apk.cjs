@@ -4,9 +4,8 @@ const path = require('path');
 
 const rootDir = path.resolve(__dirname, '..');
 const androidDir = path.join(rootDir, 'android');
-const apkSource = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk');
+const apkSource = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 const rootApk = path.join(rootDir, 'AspireLearning.apk');
-const rootDebugApk = path.join(rootDir, 'AspireLearning-debug.apk');
 const publicApk = path.join(rootDir, 'public', 'AspireLearning.apk');
 
 function runCommand(cmd, cwd = rootDir) {
@@ -27,14 +26,13 @@ function buildApk() {
     // 2. Sync to Capacitor Android
     runCommand('npx cap sync android', rootDir);
 
-    // 3. Assemble APK via Gradle
-    const gradlewCmd = process.platform === 'win32' ? '.\\gradlew.bat assembleDebug' : './gradlew assembleDebug';
+    // 3. Assemble compressed release APK via Gradle
+    const gradlewCmd = process.platform === 'win32' ? '.\\gradlew.bat assembleRelease' : './gradlew assembleRelease';
     runCommand(gradlewCmd, androidDir);
 
     // 4. Copy APK to convenient root location
     if (fs.existsSync(apkSource)) {
       fs.copyFileSync(apkSource, rootApk);
-      fs.copyFileSync(apkSource, rootDebugApk);
 
       // Clean up any stale APK from public/dist assets to ensure tiny APK size
       if (fs.existsSync(publicApk)) {

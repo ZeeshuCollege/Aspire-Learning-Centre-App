@@ -10,6 +10,47 @@
   # Specify Node.js runtime version
   NODE_VERSION = "20"
 
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Cloudinary serverless API endpoints
+[[redirects]]
+  from = "/api/cloudinary/sign-upload"
+  to = "/.netlify/functions/cloudinary-sign-upload"
+  status = 200
+
+[[redirects]]
+  from = "/api/cloudinary/delete"
+  to = "/.netlify/functions/cloudinary-delete"
+  status = 200
+
+[[redirects]]
+  from = "/api/cloudinary/list"
+  to = "/.netlify/functions/cloudinary-list"
+  status = 200
+
+[[redirects]]
+  from = "/api/cloudinary/db"
+  to = "/.netlify/functions/cloudinary-db"
+  status = 200
+
+# Firebase Cloud Messaging (FCM) endpoints
+[[redirects]]
+  from = "/api/fcm/register"
+  to = "/.netlify/functions/fcm-register"
+  status = 200
+
+[[redirects]]
+  from = "/api/fcm/send"
+  to = "/.netlify/functions/fcm-send"
+  status = 200
+
+[[redirects]]
+  from = "/api/fcm/status"
+  to = "/.netlify/functions/fcm-status"
+  status = 200
+
 # SPA Fallback - redirect all routing to index.html with HTTP 200
 [[redirects]]
   from = "/*"

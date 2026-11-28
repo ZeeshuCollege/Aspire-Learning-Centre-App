@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Camera, Image, Check, AlertCircle, RefreshCw, Trash2, UserX } from 'lucide-react';
 import { DEFAULT_GREY_AVATAR } from '../../lib/mockData';
+import { dataUrlToFile, isCloudinaryConfigured, uploadFileToCloudinary } from '../../lib/cloudinaryStorage';
 
 export default function ChangeAvatarModal({ isOpen, onClose, currentAvatar, onSaveAvatar }) {
   const [isClosing, setIsClosing] = useState(false);
@@ -176,10 +177,25 @@ export default function ChangeAvatarModal({ isOpen, onClose, currentAvatar, onSa
     e.target.value = '';
   };
 
-  // 3. Confirm and Save New Profile Picture
-  const handleConfirmSave = () => {
+  // 3. Confirm and Save New Profile Picture (uploads to Cloudinary when online)
+  const handleConfirmSave = async () => {
     if (previewImage && onSaveAvatar) {
-      onSaveAvatar(previewImage);
+      let finalAvatarUrl = previewImage;
+      if (isCloudinaryConfigured() && String(previewImage).startsWith('data:image/')) {
+        try {
+          const avatarFile = dataUrlToFile(previewImage, `avatar-${Date.now()}.jpg`);
+          const uploaded = await uploadFileToCloudinary(avatarFile, {
+            folder: 'avatars',
+            resourceType: 'image'
+          });
+          if (uploaded?.url) {
+            finalAvatarUrl = uploaded.url;
+          }
+        } catch (err) {
+          console.warn('[ChangeAvatarModal] Cloudinary upload fallback to local image:', err?.message);
+        }
+      }
+      onSaveAvatar(finalAvatarUrl);
     }
     handleClose();
   };

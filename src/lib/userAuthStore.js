@@ -1,31 +1,13 @@
 /**
- * ASPIRE Auth Store — Simple & Reliable
- * Single source of truth: flat email→password map in localStorage
- * Secondary: Supabase Auth (when network available)
+ * ASPIRE Auth Store — Local Device Storage
+ * Single source of truth: localStorage credential & profile store
  */
 
-import { createClient } from '@supabase/supabase-js';
-import { supabase, supabaseAdmin } from './supabaseClient';
 import { DEFAULT_GREY_AVATAR } from './mockData';
 import { broadcastDataChange } from './syncEvents';
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://wandukvjtpvgvqhknqqm.supabase.co';
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
-
-// Isolated ephemeral client so user registration never logs out the active admin session
-const getEphemeralAuthClient = () => {
-  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-      storageKey: 'aspire_ephemeral_auth'
-    }
-  });
-};
-
-const CREDS_KEY = 'aspire_creds_v1';        // email → password map
-const USERS_KEY = 'aspire_users_v1';        // email → full user object
+const CREDS_KEY = 'aspire_creds_v1';        // email -> password map
+const USERS_KEY = 'aspire_users_v1';        // email -> full user object
 const STUDENTS_LIST_KEY = 'aspire_students_list';
 const TEACHERS_LIST_KEY = 'aspire_teachers_list';
 const PARENTS_LIST_KEY = 'aspire_parents_list';
@@ -51,6 +33,84 @@ export const getUserPassword = (email) => {
   return creds[email.trim().toLowerCase()] || '';
 };
 
+export const hasLocalUser = (email) => {
+  if (!email) return false;
+  const clean = email.trim().toLowerCase();
+  const creds = getCredMap();
+  const users = getUserMap();
+  return creds[clean] !== undefined || users[clean] !== undefined;
+};
+
+/**
+ * Update password locally for a user identified by email or phone.
+ * Updates credential map, user map, and role-specific lists.
+ */
+export const updateUserPassword = (identifier, newPassword) => {
+  const cleanId = (identifier || '').trim().toLowerCase();
+  const cleanPass = (newPassword || '').trim();
+  if (!cleanId || !cleanPass) return false;
+
+  let updated = false;
+  const creds = getCredMap();
+  const users = getUserMap();
+
+  if (creds[cleanId] !== undefined || users[cleanId] !== undefined) {
+    creds[cleanId] = cleanPass;
+    saveCredMap(creds);
+    if (users[cleanId]) {
+      users[cleanId] = { ...users[cleanId], password: cleanPass };
+      saveUserMap(users);
+    }
+    updated = true;
+  }
+
+  // Also match by phone if identifier was a phone number (e.g. WhatsApp OTP reset)
+  const digits = cleanId.replace(/\D/g, '');
+  if (!updated && digits.length >= 10) {
+    const tail = digits.slice(-10);
+    for (const [emailKey, userObj] of Object.entries(users)) {
+      const userDigits = (userObj?.phone || '').replace(/\D/g, '');
+      if (userDigits && userDigits.endsWith(tail)) {
+        creds[emailKey] = cleanPass;
+        users[emailKey] = { ...userObj, password: cleanPass };
+        updated = true;
+      }
+    }
+    if (updated) {
+      saveCredMap(creds);
+      saveUserMap(users);
+    }
+  }
+
+  // Keep role-specific lists synchronized
+  const syncList = (key, saveFn) => {
+    try {
+      const list = JSON.parse(localStorage.getItem(key) || '[]');
+      if (!Array.isArray(list)) return;
+      let changed = false;
+      const nextList = list.map((item) => {
+        const itemEmail = (item?.email || '').trim().toLowerCase();
+        const itemPhone = (item?.phone || '').replace(/\D/g, '');
+        if (
+          (itemEmail && itemEmail === cleanId) ||
+          (digits.length >= 10 && itemPhone && itemPhone.endsWith(digits.slice(-10)))
+        ) {
+          changed = true;
+          return { ...item, password: cleanPass };
+        }
+        return item;
+      });
+      if (changed) saveFn(nextList);
+    } catch {}
+  };
+
+  syncList(STUDENTS_LIST_KEY, saveStoredStudents);
+  syncList(TEACHERS_LIST_KEY, saveStoredTeachers);
+  syncList(PARENTS_LIST_KEY, saveStoredParents);
+
+  return updated;
+};
+
 // ----- Security Sanitizer -----
 // Strips executable tags and control characters (#13 Sanitize before storing)
 const sanitizeText = (str) => {
@@ -62,10 +122,7 @@ const sanitizeText = (str) => {
 
 /**
  * Called by Admin when adding a user (student, teacher, parent, admin).
- * Stores the user in:
- * 1. Local storage (instant offline fallback)
- * 2. Supabase Auth (auth.users) with user_metadata containing role
- * 3. Supabase Database table (public.profiles) with role: 'student' | 'teacher' | 'parent' | 'admin'
+ * Stores the user locally in localStorage and broadcasts sync events.
  */
 export const addRegisteredUser = async (user) => {
   if (!user || typeof user !== 'object') return null;
@@ -98,7 +155,6 @@ export const addRegisteredUser = async (user) => {
     createdAt: new Date().toISOString()
   };
 
-  // ── 1. Save locally (always works, instant) ──
   const creds = getCredMap();
   creds[cleanEmail] = cleanPassword;
   saveCredMap(creds);
@@ -107,113 +163,9 @@ export const addRegisteredUser = async (user) => {
   users[cleanEmail] = record;
   saveUserMap(users);
 
-  // ── 2. Sync to Supabase Auth & Database Table ──
-  let supabaseUid = null;
-  let supabaseSynced = false;
-
-  const metadataPayload = {
-    full_name: record.name,
-    name: record.name,
-    role: record.role, // 'teacher' | 'student' | 'parent' | 'admin'
-    course: record.course,
-    rollNumber: record.rollNumber,
-    phone: record.phone,
-    batches: record.batches,
-    subjects: record.subjects,
-    linkedChildName: record.linkedChildName
-  };
-
-  // A. Admin API (bypasses email confirmation)
-  if (supabaseAdmin) {
-    try {
-      const { data: { users: allUsers }, error: listErr } = await supabaseAdmin.auth.admin.listUsers();
-      if (!listErr && allUsers) {
-        const existingSupaUser = allUsers.find(u => u.email?.toLowerCase() === cleanEmail);
-        if (existingSupaUser) {
-          supabaseUid = existingSupaUser.id;
-          await supabaseAdmin.auth.admin.updateUserById(existingSupaUser.id, {
-            password: cleanPassword,
-            email_confirm: true,
-            user_metadata: metadataPayload
-          });
-          supabaseSynced = true;
-        } else {
-          const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
-            email: cleanEmail,
-            password: cleanPassword,
-            email_confirm: true,
-            user_metadata: metadataPayload
-          });
-          if (!createErr && created?.user) {
-            supabaseUid = created.user.id;
-            supabaseSynced = true;
-          }
-        }
-      }
-    } catch (adminErr) {
-      console.warn('[ASPIRE] Supabase Admin API sync notice:', adminErr?.message);
-    }
-  }
-
-  // B. Standard Supabase client fallback (via isolated ephemeral client to prevent session hijacking)
-  if (!supabaseSynced && SUPABASE_URL && SUPABASE_ANON_KEY) {
-    try {
-      const ephemeralClient = getEphemeralAuthClient();
-      const { data: signUpData, error: signUpErr } = await ephemeralClient.auth.signUp({
-        email: cleanEmail,
-        password: cleanPassword,
-        options: {
-          data: metadataPayload
-        }
-      });
-      if (!signUpErr && signUpData?.user) {
-        supabaseUid = signUpData.user.id;
-        supabaseSynced = true;
-      }
-    } catch (authErr) {
-      console.warn('[ASPIRE] Supabase ephemeral auth signup notice:', authErr?.message);
-    }
-  }
-
-  // C. Insert / Upsert into public.profiles table
-  const dbClient = supabaseAdmin || supabase;
-  if (dbClient) {
-    try {
-      const profileData = {
-        role: record.role,
-        full_name: record.name,
-        email: cleanEmail,
-        phone: record.phone || null,
-        roll_number: record.rollNumber || null,
-        course: record.course || null,
-        batches: record.batches || null,
-        subjects: record.subjects || null,
-        linked_child_name: record.linkedChildName || null,
-        is_active: true,
-        updated_at: new Date().toISOString()
-      };
-
-      if (supabaseUid) {
-        profileData.id = supabaseUid;
-      }
-
-      const { error: profileErr } = await dbClient
-        .from('profiles')
-        .upsert(profileData, { onConflict: supabaseUid ? 'id' : 'email' });
-
-      if (profileErr) {
-        console.warn('[ASPIRE] Supabase public.profiles upsert notice:', profileErr.message);
-      } else {
-        console.info(`[ASPIRE] Profile row successfully saved in Supabase with role: "${record.role}"`);
-      }
-    } catch (tblErr) {
-      console.warn('[ASPIRE] Supabase profiles table write notice:', tblErr?.message);
-    }
-  }
-
   try {
     broadcastDataChange(record.role || 'students', { user: record });
-  } catch (e) {}
+  } catch {}
 
   return record;
 };
@@ -227,7 +179,7 @@ export const authenticateLocalUser = (email, password) => {
   const cleanPass = (password || '').trim();
   if (!cleanEmail || !cleanPass) return null;
 
-  // ── 0. Reviewer Demo Accounts & Official Institute Admin ──
+  // Reviewer Demo Accounts & Official Institute Admin
   if (cleanEmail === 'admin.demo@aspire.local' && cleanPass === 'AspireDemo@2026') {
     return {
       id: 'adm-demo',
@@ -245,7 +197,7 @@ export const authenticateLocalUser = (email, password) => {
     };
   }
 
-  // ── 1. New format: flat creds map (aspire_creds_v1) ──
+  // 1. Flat creds map (aspire_creds_v1)
   try {
     const creds = getCredMap();
     if (creds[cleanEmail] !== undefined && creds[cleanEmail] === cleanPass) {
@@ -256,13 +208,12 @@ export const authenticateLocalUser = (email, password) => {
     }
   } catch {}
 
-  // ── 2. Old format: aspire_user_<email> direct key ──
+  // 2. Legacy format: aspire_user_<email> direct key
   try {
     const directRaw = localStorage.getItem(`aspire_user_${cleanEmail}`);
     if (directRaw) {
       const u = JSON.parse(directRaw);
       if (u && (u.password || '').trim() === cleanPass) {
-        // Migrate to new format
         const creds = getCredMap(); creds[cleanEmail] = cleanPass; saveCredMap(creds);
         const users = getUserMap(); users[cleanEmail] = u; saveUserMap(users);
         return u;
@@ -270,7 +221,7 @@ export const authenticateLocalUser = (email, password) => {
     }
   } catch {}
 
-  // ── 3. Old format: aspire_registered_users array ──
+  // 3. Legacy format: aspire_registered_users array
   try {
     const regRaw = localStorage.getItem('aspire_registered_users');
     if (regRaw) {
@@ -280,7 +231,6 @@ export const authenticateLocalUser = (email, password) => {
         (u.password || '').trim() === cleanPass
       );
       if (found) {
-        // Migrate to new format
         const creds = getCredMap(); creds[cleanEmail] = cleanPass; saveCredMap(creds);
         const users = getUserMap(); users[cleanEmail] = found; saveUserMap(users);
         return found;
@@ -288,7 +238,7 @@ export const authenticateLocalUser = (email, password) => {
     }
   } catch {}
 
-  // ── 4. Fallback: aspire_students_list (has password field) ──
+  // 4. Fallback: aspire_students_list
   try {
     const students = getStoredStudents();
     const s = students.find(x =>
@@ -302,7 +252,7 @@ export const authenticateLocalUser = (email, password) => {
     }
   } catch {}
 
-  // ── 5. Fallback: aspire_teachers_list ──
+  // 5. Fallback: aspire_teachers_list
   try {
     const teachers = getStoredTeachers();
     const t = teachers.find(x =>
@@ -316,7 +266,7 @@ export const authenticateLocalUser = (email, password) => {
     }
   } catch {}
 
-  // ── 6. Fallback: aspire_parents_list ──
+  // 6. Fallback: aspire_parents_list
   try {
     const parents = getStoredParents();
     const p = parents.find(x =>
@@ -358,13 +308,6 @@ export const deleteStoredStudent = (studentId) => {
     const e = toDelete.email.trim().toLowerCase();
     const creds = getCredMap(); delete creds[e]; saveCredMap(creds);
     const users = getUserMap(); delete users[e]; saveUserMap(users);
-    // Delete from Supabase if admin client available
-    if (supabaseAdmin?.auth?.admin) {
-      supabaseAdmin.auth.admin.listUsers().then(({ data }) => {
-        const u = data?.users?.find(x => x.email === e);
-        if (u) supabaseAdmin.auth.admin.deleteUser(u.id).catch(() => {});
-      }).catch(() => {});
-    }
   }
   const updated = current.filter(s => s.id !== studentId);
   saveStoredStudents(updated);

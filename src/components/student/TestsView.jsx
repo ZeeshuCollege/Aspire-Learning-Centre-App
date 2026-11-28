@@ -117,13 +117,13 @@ export default function TestsView({ onOpenTestPaper }) {
               </div>
             )}
 
-            {/* In-App Test Paper View Action */}
+            {/* Open Test Paper in Browser / PDF Reader */}
             <button
-              onClick={() => onOpenTestPaper({ title: test.code, subtitle: `${test.subject} • ${test.chapter} (${test.date})` })}
+              onClick={() => onOpenTestPaper({ title: test.code || test.title, subtitle: `${test.subject} • ${test.chapter} (${test.date})`, attachmentUrl: test.attachmentUrl || test.paperUrl })}
               className="btn-secondary"
               style={{ width: '100%', marginTop: '12px', fontSize: '12px', padding: '9px', borderRadius: '10px' }}
             >
-              View Test Paper (In-App)
+              Open Test Paper
             </button>
           </div>
         ))

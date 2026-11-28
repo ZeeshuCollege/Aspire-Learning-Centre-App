@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { 
   X, Shield, FileText, DollarSign, Cookie, 
-  ExternalLink, CheckCircle2, AlertCircle, Building2, 
-  Mail, Bell, Lock, Award, HeartHandshake, Trash2, Check
+  ExternalLink, Building2, 
+  Bell, Lock, Award, Check
 } from 'lucide-react';
 import { 
   getCookiePreferences, saveCookiePreferences,
-  getCommunicationPreferences, saveCommunicationPreferences,
-  recordTermsAndPrivacyConsent
+  getCommunicationPreferences, saveCommunicationPreferences
 } from '../../lib/consentService';
 
 export default function LegalCentreModal({ isOpen, onClose, initialTab = 'privacy', onOpenDeleteAccount }) {
@@ -207,7 +206,7 @@ export default function LegalCentreModal({ isOpen, onClose, initialTab = 'privac
               <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
                 <ul style={{ margin: 0, paddingLeft: '18px' }}>
                   <li><strong>Data Processed:</strong> Student name, enrolled course (JEE/NEET/Boards), roll number, parent phone number, attendance logs, and test performance.</li>
-                  <li><strong>Data Security:</strong> Encrypted in transit (TLS 1.3 / HTTPS) and isolated at rest with Supabase Row Level Security (RLS).</li>
+                  <li><strong>Data Security:</strong> Encrypted in transit (TLS 1.3 / HTTPS) and stored securely in isolated local device storage.</li>
                   <li><strong>Device Permissions:</strong> Only optional Camera (for user profile photo) and Notifications (for class attendance & schedule alerts). Zero background tracking, location, or microphone access.</li>
                   <li><strong>Zero Ads & Data Sales:</strong> We do not sell data or broker student profiles to third-party ad networks.</li>
                 </ul>
@@ -369,8 +368,8 @@ export default function LegalCentreModal({ isOpen, onClose, initialTab = 'privac
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <strong>Supabase JS SDK (@supabase/supabase-js)</strong>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '11.5px', color: '#64748b' }}>PostgreSQL backend connectivity. Communicates exclusively over TLS 1.3 / HTTPS. Zero user advertising.</p>
+                  <strong>Browser & Device Local Storage</strong>
+                  <p style={{ margin: '2px 0 0 0', fontSize: '11.5px', color: '#64748b' }}>Offline-first persistence for user profiles, attendance, fees, and academic records directly on your device.</p>
                 </div>
                 <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
                   <strong>Capacitor Runtime (@capacitor/*)</strong>

@@ -2,16 +2,25 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Upload, CheckCircle2 } from 'lucide-react';
 import MobileDropdown from '../common/MobileDropdown';
+import { COURSE_OPTIONS } from '../admin/AdminStudyMaterialsModal';
 import { broadcastDataChange } from '../../lib/syncEvents';
+import { uploadFileToCloudinary } from '../../lib/cloudinaryStorage';
+import { publishTargetedNotice } from '../../lib/notificationService';
 
 export default function CreateTestModal({ isOpen, onClose, onCreated }) {
   const [testName, setTestName] = useState('');
+  const [course, setCourse] = useState('All Courses');
   const [subject, setSubject] = useState('Physics');
   const [chapter, setChapter] = useState('Laws of Motion');
   const [date, setDate] = useState('2025-04-18');
   const [duration, setDuration] = useState('1 hr 30 min');
   const [fileUploaded, setFileUploaded] = useState(false);
   const [fileName, setFileName] = useState('');
+  const [attachmentUrl, setAttachmentUrl] = useState('');
+  const [cloudMeta, setCloudMeta] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadError, setUploadError] = useState('');
   const [isClosing, setIsClosing] = useState(false);
 
   if (!isOpen) return null;
@@ -24,20 +33,55 @@ export default function CreateTestModal({ isOpen, onClose, onCreated }) {
     }, 380);
   };
 
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError('');
+    setIsUploading(true);
+    setUploadProgress(0);
+    try {
+      const uploaded = await uploadFileToCloudinary(file, {
+        folder: 'question-papers',
+        onProgress: (evt) => {
+          if (typeof evt?.progress === 'number') setUploadProgress(Math.round(evt.progress));
+        }
+      });
+      setAttachmentUrl(uploaded.url);
+      setCloudMeta({
+        publicId: uploaded.publicId,
+        resourceType: uploaded.resourceType,
+        size: uploaded.bytes ? `${Math.max(1, Math.round(uploaded.bytes / 1024))} KB` : 'PDF Paper'
+      });
+      setFileName(file.name);
+      setFileUploaded(true);
+      setUploadProgress(100);
+    } catch (err) {
+      setUploadError(err?.message || 'Failed to upload test paper to Cloudinary.');
+    } finally {
+      setIsUploading(false);
+      e.target.value = '';
+    }
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!testName) return;
+    if (!testName || isUploading) return;
 
     const newTest = {
       id: `t-${Date.now()}`,
       code: testName,
       title: testName,
+      course: course === 'All Courses' ? 'All' : course,
       subject,
       chapter,
       date,
       duration,
       maxMarks: 100,
-      status: 'Upcoming'
+      status: 'Upcoming',
+      size: cloudMeta?.size || 'PDF Paper',
+      attachmentUrl: attachmentUrl || '',
+      paperUrl: attachmentUrl || '',
+      ...(cloudMeta ? { cloudinaryPublicId: cloudMeta.publicId, cloudinaryResourceType: cloudMeta.resourceType } : {})
     };
 
     try {
@@ -47,6 +91,15 @@ export default function CreateTestModal({ isOpen, onClose, onCreated }) {
       localStorage.setItem('aspire_tests_list', JSON.stringify(list));
       broadcastDataChange('tests', { test: newTest });
     } catch (err) {}
+
+    publishTargetedNotice({
+      title: `📝 New Test Scheduled: ${newTest.title}`,
+      message: `${newTest.subject} (${newTest.chapter}) test scheduled for ${course} on ${newTest.date} (${newTest.duration}).`,
+      category: 'Test',
+      courses: course === 'All Courses' ? ['All Courses'] : [course],
+      targetRoles: ['student', 'parent'],
+      priority: 'high'
+    });
 
     if (onCreated) {
       onCreated(newTest);
@@ -89,6 +142,15 @@ export default function CreateTestModal({ isOpen, onClose, onCreated }) {
               }}
             />
           </div>
+
+          <MobileDropdown
+            label="Target Course"
+            title="Select Target Course"
+            options={['All Courses', ...COURSE_OPTIONS]}
+            value={course}
+            onChange={val => setCourse(val)}
+            placeholder="Select Target Course"
+          />
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <MobileDropdown
@@ -157,41 +219,54 @@ export default function CreateTestModal({ isOpen, onClose, onCreated }) {
             />
           </div>
 
-          {/* Test Paper Upload Dropzone */}
+          {/* Test Paper Upload Dropzone (Cloudinary) */}
           <div>
             <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-              Upload Test Paper (PDF)
+              Upload Test Paper (PDF / Doc / Image to Cloudinary)
             </label>
-            <div
-              onClick={() => {
-                setFileUploaded(true);
-                setFileName('Physics_Mock_Test_Paper_2025.pdf');
-              }}
+            <label
               style={{
+                display: 'block',
                 border: '2px dashed var(--border)',
                 borderRadius: 'var(--radius-md)',
                 padding: '16px',
                 textAlign: 'center',
-                cursor: 'pointer',
+                cursor: isUploading ? 'wait' : 'pointer',
                 background: fileUploaded ? 'var(--success-tint)' : 'var(--surface-alt)'
               }}
             >
-              {fileUploaded ? (
+              <input
+                type="file"
+                accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+                disabled={isUploading}
+                onChange={handleFileChange}
+                style={{ display: 'none' }}
+              />
+              {isUploading ? (
+                <div style={{ color: 'var(--brand-800)', fontSize: '12px', fontWeight: 700 }}>
+                  Uploading to Cloudinary... {uploadProgress}%
+                </div>
+              ) : fileUploaded ? (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', color: 'var(--success)', fontSize: '12px', fontWeight: 600 }}>
                   <CheckCircle2 size={16} />
-                  <span>{fileName} (Attached)</span>
+                  <span>{fileName} (Stored in Cloudinary)</span>
                 </div>
               ) : (
                 <div style={{ color: 'var(--text-muted)', fontSize: '12px' }}>
                   <Upload size={20} style={{ margin: '0 auto 4px auto', display: 'block', color: 'var(--brand-800)' }} />
-                  <span>Click to select question paper (PDF, max 10MB)</span>
+                  <span>Tap to select question paper (PDF, max 10MB)</span>
                 </div>
               )}
-            </div>
+            </label>
+            {uploadError && (
+              <span style={{ fontSize: '11px', color: '#dc2626', display: 'block', marginTop: '4px', fontWeight: 600 }}>
+                {uploadError}
+              </span>
+            )}
           </div>
 
-          <button type="submit" className="btn-primary" style={{ width: '100%', marginTop: '6px' }}>
-            Schedule & Publish Test
+          <button type="submit" disabled={isUploading} className="btn-primary" style={{ width: '100%', marginTop: '6px', opacity: isUploading ? 0.7 : 1 }}>
+            {isUploading ? 'Uploading Paper...' : 'Schedule & Publish Test'}
           </button>
         </form>
       </div>

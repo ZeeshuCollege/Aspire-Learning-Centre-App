@@ -2,12 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { 
   X, Plus, Search, FileText, Calendar, 
   ExternalLink, Copy, Check, Trash2, ChevronRight,
-  ArrowLeft, FileCheck, Layers
+  ArrowLeft, FileCheck, Layers, UploadCloud
 } from 'lucide-react';
 import { mockTests } from '../../lib/mockData';
 import { COURSE_OPTIONS, SUBJECT_OPTIONS } from './AdminStudyMaterialsModal';
 import MobileDropdown from '../common/MobileDropdown';
 import { broadcastDataChange, useDataSync } from '../../lib/syncEvents';
+import { uploadFileToCloudinary, deleteCloudinaryFile, openDocumentExternally } from '../../lib/cloudinaryStorage';
+import { publishTargetedNotice } from '../../lib/notificationService';
 
 export const DURATION_OPTIONS = [
   '45 min',
@@ -67,6 +69,10 @@ export default function AdminTestsModal({ isOpen, onClose }) {
 
   const [copiedLink, setCopiedLink] = useState(false);
   const [successToast, setSuccessToast] = useState('');
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadedCloudMeta, setUploadedCloudMeta] = useState(null);
 
   // Reverse Closing Animation States
   const [isClosing, setIsClosing] = useState(false);
@@ -126,13 +132,44 @@ export default function AdminTestsModal({ isOpen, onClose }) {
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
+  const handleCloudinaryUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError('');
+    setIsUploadingFile(true);
+    setUploadProgress(0);
+    try {
+      const uploaded = await uploadFileToCloudinary(file, {
+        folder: 'question-papers',
+        onProgress: (evt) => {
+          if (typeof evt?.progress === 'number') setUploadProgress(Math.round(evt.progress));
+        }
+      });
+      setNewAttachmentUrl(uploaded.url);
+      setUploadedCloudMeta({
+        publicId: uploaded.publicId,
+        resourceType: uploaded.resourceType,
+        fileName: file.name,
+        size: uploaded.bytes ? `${Math.max(1, Math.round(uploaded.bytes / 1024))} KB` : ''
+      });
+      if (!newTitle.trim()) setNewTitle(file.name.replace(/\.[^.]+$/, ''));
+      setUploadProgress(100);
+    } catch (err) {
+      setUploadError(err?.message || 'Cloudinary upload failed.');
+    } finally {
+      setIsUploadingFile(false);
+      e.target.value = '';
+    }
+  };
+
   const handleAddTest = (e) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
 
-    let processedUrl = newAttachmentUrl.trim();
-    if (processedUrl.includes('drive.google.com/file/d/') && processedUrl.includes('/view')) {
-      processedUrl = processedUrl.replace(/\/view(\?.*)?$/, '/preview');
+    const processedUrl = newAttachmentUrl.trim();
+    if (!processedUrl) {
+      setUploadError('Please upload a question paper file to Cloudinary first.');
+      return;
     }
 
     const newT = {
@@ -147,19 +184,32 @@ export default function AdminTestsModal({ isOpen, onClose }) {
       maxMarks: parseInt(newMaxMarks) || 100,
       passingMarks: parseInt(newPassingMarks) || 35,
       mode: 'Offline Classroom',
-      size: 'PDF Paper',
+      size: uploadedCloudMeta?.size || 'PDF Paper',
       status: 'Upcoming',
-      paperUrl: processedUrl || 'https://drive.google.com/file/d/1fRm5DBtyZYxEYMpTtQ2ujCBvME4zz749/preview',
-      attachmentUrl: processedUrl || 'https://drive.google.com/file/d/1fRm5DBtyZYxEYMpTtQ2ujCBvME4zz749/preview',
-      instructions: newInstructions.trim()
+      paperUrl: processedUrl,
+      attachmentUrl: processedUrl,
+      instructions: newInstructions.trim(),
+      ...(uploadedCloudMeta ? { cloudinaryPublicId: uploadedCloudMeta.publicId, cloudinaryResourceType: uploadedCloudMeta.resourceType } : {})
     };
 
     setTests([newT, ...tests]);
     mockTests.unshift(newT);
 
+    publishTargetedNotice({
+      title: `📝 New Test Scheduled: ${newT.title}`,
+      message: `${newT.subject} (${newT.duration}, ${newT.maxMarks} marks) for ${newT.course} on ${newT.date}.`,
+      category: 'Test',
+      courses: newT.course ? [newT.course] : ['All Courses'],
+      targetRoles: ['student', 'parent'],
+      priority: 'high'
+    });
+
     // Reset
     setNewTitle('');
     setNewAttachmentUrl('');
+    setUploadedCloudMeta(null);
+    setUploadError('');
+    setUploadProgress(0);
     setShowAddForm(false);
 
     setSuccessToast(`✓ Test "${newT.title}" scheduled successfully!`);
@@ -168,6 +218,10 @@ export default function AdminTestsModal({ isOpen, onClose }) {
 
   const handleDeleteTest = (id, e) => {
     e?.stopPropagation();
+    const target = tests.find(t => t.id === id);
+    if (target?.cloudinaryPublicId) {
+      deleteCloudinaryFile({ publicId: target.cloudinaryPublicId, resourceType: target.cloudinaryResourceType || 'auto' }).catch(() => {});
+    }
     setTests(prev => prev.filter(t => t.id !== id));
     if (selectedTest?.id === id) {
       setSelectedTest(null);
@@ -564,33 +618,16 @@ export default function AdminTestsModal({ isOpen, onClose }) {
                   </button>
                 </div>
 
-                {/* Embedded Viewer for Google Drive Preview */}
-                {(selectedTest.attachmentUrl || selectedTest.paperUrl) ? (
-                  <div style={{ width: '100%', height: '260px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border)', background: '#ffffff' }}>
-                    <iframe
-                      src={selectedTest.attachmentUrl || selectedTest.paperUrl}
-                      title={selectedTest.title || selectedTest.code}
-                      style={{ width: '100%', height: '100%', border: 'none' }}
-                      allowFullScreen
-                    />
-                  </div>
-                ) : (
-                  <div style={{ padding: '24px', textAlign: 'center', background: '#ffffff', borderRadius: '8px', border: '1px dashed var(--border)' }}>
-                    <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)' }}>No question paper preview available</p>
-                  </div>
-                )}
-
                 {/* Action Row */}
                 <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-                  <a
-                    href={selectedTest.attachmentUrl || selectedTest.paperUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => openDocumentExternally(selectedTest.attachmentUrl || selectedTest.paperUrl)}
                     className="btn-primary"
-                    style={{ flex: 1, padding: '9px', fontSize: '12.5px', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', background: 'var(--brand-900)' }}
+                    style={{ flex: 1, padding: '9px', fontSize: '12.5px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', background: 'var(--brand-900)', cursor: 'pointer' }}
                   >
-                    <ExternalLink size={14} /> Open Full Question Paper
-                  </a>
+                    <ExternalLink size={14} /> Open in Browser / PDF Reader
+                  </button>
                   <button
                     onClick={(e) => handleDeleteTest(selectedTest.id, e)}
                     style={{
@@ -658,7 +695,7 @@ export default function AdminTestsModal({ isOpen, onClose }) {
                   Schedule New Test & Attach Paper
                 </h3>
                 <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                  Provide test duration, marks, and Google Drive question paper link
+                  Upload question paper file directly to Cloudinary storage
                 </span>
               </div>
             </div>
@@ -765,22 +802,29 @@ export default function AdminTestsModal({ isOpen, onClose }) {
                 </div>
               </div>
 
-              {/* Question Paper Attachment Link */}
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                  Question Paper Link (Google Drive /preview link) *
-                </label>
-                <input
-                  type="url"
-                  required
-                  placeholder="https://drive.google.com/file/d/.../preview"
-                  value={newAttachmentUrl}
-                  onChange={e => setNewAttachmentUrl(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid var(--border)', marginTop: '4px', fontSize: '13px' }}
-                />
-                <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px', display: 'block' }}>
-                  Paste Google Drive link. /view will be automatically converted to /preview.
-                </span>
+              {/* Cloudinary File Upload */}
+              <div style={{ padding: '12px', borderRadius: '10px', border: `1.5px dashed ${newAttachmentUrl ? '#22c55e' : '#93c5fd'}`, background: newAttachmentUrl ? '#f0fdf4' : '#eff6ff', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <div>
+                    <span style={{ fontSize: '12px', fontWeight: 800, color: 'var(--brand-900)', display: 'block' }}>Upload Question Paper *</span>
+                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>PDF, Doc, or Image (max 10 MB) • Opens in browser / PDF reader</span>
+                  </div>
+                  <label style={{ background: isUploadingFile ? '#94a3b8' : 'var(--brand-800)', color: '#ffffff', padding: '8px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 700, cursor: isUploadingFile ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <UploadCloud size={15} />
+                    <span>{isUploadingFile ? `Uploading ${uploadProgress}%` : newAttachmentUrl ? 'Change File' : 'Choose File'}</span>
+                    <input type="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" disabled={isUploadingFile} onChange={handleCloudinaryUpload} style={{ display: 'none' }} />
+                  </label>
+                </div>
+                {newAttachmentUrl && !isUploadingFile && (
+                  <div style={{ fontSize: '11.5px', color: '#15803d', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Check size={14} />
+                    <span>
+                      Ready: {uploadedCloudMeta?.fileName || 'Uploaded question paper'}
+                      {uploadedCloudMeta?.size ? ` (${uploadedCloudMeta.size})` : ''}
+                    </span>
+                  </div>
+                )}
+                {uploadError && <span style={{ fontSize: '11px', color: '#dc2626', fontWeight: 600 }}>{uploadError}</span>}
               </div>
 
 

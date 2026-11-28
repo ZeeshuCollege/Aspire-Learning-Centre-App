@@ -860,6 +860,15 @@ textarea:focus-visible,
   border-width: 0;
 }
 
+.time-wheel-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.time-wheel-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 /* Respect user's motion sensitivity preference */
 @media (prefers-reduced-motion: reduce) {
   *,

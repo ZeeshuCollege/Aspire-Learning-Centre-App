@@ -1,8 +1,11 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { supabase } from './supabaseClient';
 import { isMarketingUnsubscribed } from './consentService';
+import { broadcastDataChange } from './syncEvents';
+import { dispatchFcmPush } from './fcmClient';
 
 const NativeAppPermissions = registerPlugin('AppPermissions');
+const NOTICES_STORAGE_KEY = 'aspire_notices_list';
+const DELETED_NOTICES_KEY = 'aspire_deleted_notices_v1';
 
 // BroadcastChannel for instant same-browser cross-tab synchronization
 let noticesBroadcastChannel = null;
@@ -12,31 +15,6 @@ try {
   }
 } catch (e) {
   console.warn('BroadcastChannel not supported:', e);
-}
-
-// Global active Supabase Realtime Channel for instant cross-device broadcast
-let activeSupabaseChannel = null;
-
-function getSupabaseLiveChannel() {
-  if (activeSupabaseChannel) return activeSupabaseChannel;
-  if (!supabase) return null;
-
-  try {
-    activeSupabaseChannel = supabase.channel('aspire_live_notices', {
-      config: {
-        broadcast: {
-          self: false // Do not echo notice back to the posting device
-        }
-      }
-    });
-    activeSupabaseChannel.subscribe((status) => {
-      console.log('[Supabase Realtime Channel status]:', status);
-    });
-    return activeSupabaseChannel;
-  } catch (err) {
-    console.warn('[NotificationService] Error initializing Supabase channel:', err);
-    return null;
-  }
 }
 
 /**
@@ -102,136 +80,152 @@ export async function sendSystemNotification({ title, message, body, id }) {
 }
 
 /**
- * Persists a notice to Supabase Cloud so any other device (even if offline or opened later)
- * will fetch and receive it.
+ * Read deleted notice IDs so deleted notices stay deleted across syncs.
  */
-export async function saveNoticeToCloud(notice) {
-  if (!supabase || !notice) return;
-
+export function getDeletedNoticeIds() {
+  if (typeof localStorage === 'undefined') return [];
   try {
-    const recordId = typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `00000000-0000-4000-8000-${Date.now().toString().slice(-12).padStart(12, '0')}`;
-
-    const coursesArray = notice.courses || notice.targetCourses || ['All Courses'];
-
-    const cloudRecord = {
-      id: recordId,
-      batch_id: 'aspire_notices',
-      batch_name: notice.title || 'Notice',
-      subject: JSON.stringify({
-        category: notice.category || 'General',
-        targetCourses: coursesArray,
-        noticeId: notice.id,
-        date: notice.date || new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-        timestamp: notice.timestamp || 'Just now',
-        priority: notice.priority || 'normal'
-      }),
-      teacher_name: 'Admin',
-      student_id: 'notice_payload',
-      student_name: notice.message || '',
-      roll: 'notice',
-      status: 'Present',
-      date: new Date().toISOString().split('T')[0],
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      locked: false,
-      updated_by: 'admin',
-      updated_at: new Date().toISOString()
-    };
-
-    const { error } = await supabase.from('attendance_records').insert(cloudRecord);
-    if (error) {
-      console.warn('[NotificationService] Cloud save warning:', error.message);
-    } else {
-      console.log('[NotificationService] Notice successfully saved to cloud');
-    }
-  } catch (err) {
-    console.warn('[NotificationService] Exception saving notice to cloud:', err);
+    const parsed = JSON.parse(localStorage.getItem(DELETED_NOTICES_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
   }
 }
 
 /**
- * Fetches the latest notices from Supabase Cloud.
+ * Read persisted notices from localStorage cleanly (excluding legacy mock IDs and deleted IDs).
  */
-export async function fetchNoticesFromCloud() {
-  if (!supabase) return [];
+export function getStoredNotices() {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const saved = localStorage.getItem(NOTICES_STORAGE_KEY);
+    if (!saved) return [];
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed)) return [];
+    const deletedIds = new Set(getDeletedNoticeIds());
+    return parsed
+      .filter(n => n && n.id && !String(n.id).startsWith('n-') && !deletedIds.has(n.id))
+      .map(n => ({
+        ...n,
+        courses: n.courses || n.targetCourses || ['All Courses']
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Synchronously persist notice array to localStorage.
+ */
+export function saveStoredNotices(list) {
+  if (typeof localStorage === 'undefined') return [];
+  const clean = (Array.isArray(list) ? list : []).filter(n => n && n.id && !String(n.id).startsWith('n-'));
+  try {
+    localStorage.setItem(NOTICES_STORAGE_KEY, JSON.stringify(clean));
+  } catch (e) {
+    console.warn('[NotificationService] Failed to save notices:', e);
+  }
+  return clean;
+}
+
+function normalizeNoticePayload(rawNotice) {
+  const courses = Array.isArray(rawNotice?.courses) && rawNotice.courses.length > 0
+    ? rawNotice.courses
+    : Array.isArray(rawNotice?.targetCourses) && rawNotice.targetCourses.length > 0
+      ? rawNotice.targetCourses
+      : ['All Courses'];
+
+  return {
+    id: rawNotice?.id || `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: String(rawNotice?.title || 'Aspire Notice').trim(),
+    message: String(rawNotice?.message || '').trim(),
+    category: rawNotice?.category || 'General',
+    courses,
+    targetCourses: courses,
+    ...(Array.isArray(rawNotice?.targetRoles) ? { targetRoles: rawNotice.targetRoles } : {}),
+    ...(rawNotice?.targetStudentId !== undefined ? { targetStudentId: rawNotice.targetStudentId } : {}),
+    ...(rawNotice?.targetStudentName ? { targetStudentName: rawNotice.targetStudentName } : {}),
+    ...(rawNotice?.targetStudentEmail ? { targetStudentEmail: rawNotice.targetStudentEmail } : {}),
+    priority: rawNotice?.priority || 'normal',
+    timestamp: rawNotice?.timestamp || 'Just now',
+    date: rawNotice?.date || new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+    read: Boolean(rawNotice?.read),
+    createdAt: rawNotice?.createdAt || Date.now()
+  };
+}
+
+/**
+ * Synchronously persist a targeted notice, broadcast it locally/across tabs, and schedule Cloudinary DB sync.
+ */
+export function publishTargetedNotice(rawNotice) {
+  const notice = normalizeNoticePayload(rawNotice);
+  const current = getStoredNotices();
+  const next = [notice, ...current.filter(n => n.id !== notice.id)];
+  saveStoredNotices(next);
+
+  broadcastNotice(notice);
+  broadcastDataChange('notices', { notice, action: 'publish' });
+  dispatchFcmPush(notice);
+  return notice;
+}
+
+/**
+ * Atomically persist and broadcast multiple targeted notices (e.g. per-student attendance alerts).
+ */
+export function publishTargetedNoticesBatch(rawNotices = []) {
+  const normalized = (Array.isArray(rawNotices) ? rawNotices : [])
+    .filter(Boolean)
+    .map(normalizeNoticePayload);
+  if (normalized.length === 0) return [];
+
+  const newIds = new Set(normalized.map(n => n.id));
+  const current = getStoredNotices().filter(n => !newIds.has(n.id));
+  saveStoredNotices([...normalized, ...current]);
+
+  normalized.forEach(notice => broadcastNotice(notice));
+  broadcastDataChange('notices', { action: 'batch-publish', count: normalized.length });
+  dispatchFcmPush(normalized);
+  return normalized;
+}
+
+/**
+ * Synchronously delete a notice from localStorage, record deletion ID, notify listeners, and sync to Cloudinary.
+ */
+export function deleteStoredNotice(noticeId) {
+  if (!noticeId) return [];
+  const next = getStoredNotices().filter(n => n.id !== noticeId);
+  saveStoredNotices(next);
 
   try {
-    const { data, error } = await supabase
-      .from('attendance_records')
-      .select('*')
-      .eq('batch_id', 'aspire_notices')
-      .order('created_at', { ascending: false })
-      .limit(50);
-
-    if (error) {
-      console.warn('[NotificationService] fetchNoticesFromCloud error:', error.message);
-      return [];
+    const deleted = getDeletedNoticeIds();
+    if (!deleted.includes(noticeId)) {
+      localStorage.setItem(DELETED_NOTICES_KEY, JSON.stringify([...deleted, noticeId].slice(-100)));
     }
+  } catch {}
 
-    if (Array.isArray(data)) {
-      return data.map(row => {
-        let meta = {};
-        try {
-          meta = JSON.parse(row.subject || '{}');
-        } catch (e) {}
-
-        const courses = meta.targetCourses || ['All Courses'];
-
-        return {
-          id: meta.noticeId || row.id,
-          cloudId: row.id,
-          title: row.batch_name || 'Notice',
-          message: row.student_name || '',
-          category: meta.category || 'General',
-          courses: courses,
-          targetCourses: courses,
-          priority: meta.priority || 'normal',
-          date: meta.date || row.date,
-          timestamp: meta.timestamp || row.time,
-          createdAt: row.created_at,
-          read: false
-        };
-      });
-    }
-  } catch (err) {
-    console.warn('[NotificationService] fetchNoticesFromCloud exception:', err);
+  if (noticesBroadcastChannel) {
+    try {
+      noticesBroadcastChannel.postMessage({ type: 'DELETE_NOTICE', noticeId });
+    } catch {}
   }
-  return [];
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('aspire:delete-notice', { detail: { noticeId } }));
+  }
+  broadcastDataChange('notices', { deletedNoticeId: noticeId, action: 'delete' });
+  return next;
 }
 
 /**
  * Broadcasts a newly created notice across:
- * 1. Supabase Cloud Database (so other devices can fetch it)
- * 2. Supabase Realtime Channel (so active other devices get it immediately)
- * 3. BroadcastChannel (for other tabs on the same computer)
- * 4. Local CustomEvent (for active components in the current window)
+ * 1. BroadcastChannel (for other tabs on the same browser)
+ * 2. Local CustomEvent (for active components in the current window)
  *
  * NOTE: The posting admin does NOT receive a popup for their own notice.
  */
 export function broadcastNotice(notice) {
   if (!notice) return;
 
-  // 1. Persist to Cloud Database
-  saveNoticeToCloud(notice);
-
-  // 2. Broadcast via Supabase Realtime channel across physical devices
-  try {
-    const channel = getSupabaseLiveChannel();
-    if (channel) {
-      channel.send({
-        type: 'broadcast',
-        event: 'new_notice',
-        payload: { notice }
-      }).catch(err => {
-        console.warn('[NotificationService] Supabase broadcast send error:', err);
-      });
-    }
-  } catch (e) {
-    console.warn('[NotificationService] Supabase broadcast error:', e);
-  }
-
-  // 3. BroadcastChannel for other tabs on the same browser
+  // 1. BroadcastChannel for other tabs on the same browser
   if (noticesBroadcastChannel) {
     try {
       noticesBroadcastChannel.postMessage({
@@ -241,20 +235,19 @@ export function broadcastNotice(notice) {
     } catch (e) {}
   }
 
-  // 4. Local CustomEvent for components in current window
+  // 2. Local CustomEvent for components in current window
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('aspire:new-notice', { detail: { notice } }));
   }
 }
 
 /**
- * Listen for notices broadcasted from other devices, tabs, or admin.
+ * Listen for notices broadcasted from other tabs or admin.
  * Connects to:
- * 1. Supabase Realtime WebSocket broadcast
- * 2. BroadcastChannel
- * 3. Local CustomEvent
+ * 1. BroadcastChannel
+ * 2. Local CustomEvent
  */
-export function subscribeToNoticeBroadcasts(onNoticeReceived) {
+export function subscribeToNoticeBroadcasts(onNoticeReceived, onNoticeDeleted) {
   const deliverNotice = (notice) => {
     if (!notice) return;
     const cat = (notice.category || '').toLowerCase();
@@ -262,37 +255,30 @@ export function subscribeToNoticeBroadcasts(onNoticeReceived) {
       console.log('[NotificationService] Suppressed promotional notice per user unsubscribe preference:', notice.title);
       return;
     }
-    onNoticeReceived(notice);
+    if (typeof onNoticeReceived === 'function') {
+      onNoticeReceived(notice);
+    }
   };
 
-  // 1. Supabase Realtime Cross-Device Listener
-  let channel = null;
-  try {
-    channel = getSupabaseLiveChannel();
-    if (channel) {
-      channel.on('broadcast', { event: 'new_notice' }, (response) => {
-        const incomingNotice = response?.payload?.notice || response?.payload;
-        if (incomingNotice) {
-          console.log('[NotificationService] Received cross-device notice via Supabase:', incomingNotice);
-          deliverNotice(incomingNotice);
-        }
-      });
-    }
-  } catch (err) {
-    console.warn('[NotificationService] Error subscribing to Supabase broadcast:', err);
-  }
-
-  // 2. BroadcastChannel (same browser multi-tab)
+  // 1. BroadcastChannel (same browser multi-tab)
   const channelListener = (event) => {
     if (event?.data?.type === 'NEW_NOTICE' && event?.data?.notice) {
       deliverNotice(event.data.notice);
+    } else if (event?.data?.type === 'DELETE_NOTICE' && event?.data?.noticeId && typeof onNoticeDeleted === 'function') {
+      onNoticeDeleted(event.data.noticeId);
     }
   };
 
-  // 3. Window CustomEvent
+  // 2. Window CustomEvent
   const windowListener = (event) => {
     if (event?.detail?.notice) {
       deliverNotice(event.detail.notice);
+    }
+  };
+
+  const deleteWindowListener = (event) => {
+    if (event?.detail?.noticeId && typeof onNoticeDeleted === 'function') {
+      onNoticeDeleted(event.detail.noticeId);
     }
   };
 
@@ -301,6 +287,7 @@ export function subscribeToNoticeBroadcasts(onNoticeReceived) {
   }
   if (typeof window !== 'undefined') {
     window.addEventListener('aspire:new-notice', windowListener);
+    window.addEventListener('aspire:delete-notice', deleteWindowListener);
   }
 
   return () => {
@@ -309,6 +296,7 @@ export function subscribeToNoticeBroadcasts(onNoticeReceived) {
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('aspire:new-notice', windowListener);
+      window.removeEventListener('aspire:delete-notice', deleteWindowListener);
     }
   };
 }

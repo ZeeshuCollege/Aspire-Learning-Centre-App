@@ -3,7 +3,6 @@ import { App as CapApp } from '@capacitor/app';
 import { mockUsers, DEFAULT_GREY_AVATAR } from './lib/mockData';
 import Header from './components/common/Header';
 import BottomNav from './components/common/BottomNav';
-import ProtectedPdfViewer from './components/common/ProtectedPdfViewer';
 import ScreenSlider from './components/common/ScreenSlider';
 import LoginModal from './components/auth/LoginModal';
 import NotificationsModal from './components/common/NotificationsModal';
@@ -13,12 +12,20 @@ import GlobalMobileAlertModal from './components/common/GlobalMobileAlertModal';
 import CookieConsentBanner from './components/common/CookieConsentBanner';
 import LegalCentreModal from './components/common/LegalCentreModal';
 import { isFirstLaunch } from './lib/permissions';
-import { Browser } from '@capacitor/browser';
-import { supabase } from './lib/supabaseClient';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import { TopLoadingBar } from './components/common/LoadingSkeleton';
-import { sendSystemNotification, subscribeToNoticeBroadcasts, fetchNoticesFromCloud } from './lib/notificationService';
+import {
+  sendSystemNotification,
+  subscribeToNoticeBroadcasts,
+  getStoredNotices,
+  saveStoredNotices,
+  publishTargetedNotice,
+  publishTargetedNoticesBatch
+} from './lib/notificationService';
+import { getStoredStudents } from './lib/userAuthStore';
 import { useDataSync } from './lib/syncEvents';
+import { loadDatabaseFromCloudinary, openDocumentExternally } from './lib/cloudinaryStorage';
+import { initFcmPushNotifications, syncFcmTokenWithUser } from './lib/fcmClient';
 
 // Student Views
 import StudentHome from './components/student/StudentHome';
@@ -41,6 +48,7 @@ import ParentFees from './components/parent/ParentFees';
 
 // Admin View (100% Mobile)
 import AdminMobileDashboard from './components/admin/AdminMobileDashboard';
+import AdminStudyAndTestMaterialModal from './components/admin/AdminStudyAndTestMaterialModal';
 import { useSystemNavigation } from './lib/systemNavigation';
 
 export default function App() {
@@ -92,54 +100,72 @@ export default function App() {
   const [globalLegalTab, setGlobalLegalTab] = useState('privacy');
 
   useEffect(() => {
+    let active = true;
+    const syncCloudState = async () => {
+      try {
+        const res = await loadDatabaseFromCloudinary();
+        if (active && res?.hydrated) {
+          window.dispatchEvent(new CustomEvent('aspire:cloud-notices-synced'));
+        }
+      } catch (err) {
+        console.warn('[App] Cloudinary DB sync notice:', err?.message);
+      }
+    };
+
+    syncCloudState();
+    const intervalId = setInterval(syncCloudState, 25000);
+    const handleFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncCloudState();
+      }
+    };
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
+
+    let capListenerPromise = null;
+    try {
+      capListenerPromise = CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) syncCloudState();
+      });
+    } catch {}
+
+    return () => {
+      active = false;
+      clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+      if (capListenerPromise && typeof capListenerPromise.then === 'function') {
+        capListenerPromise.then(handle => handle?.remove?.()).catch(() => {});
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const handleOpenLegal = (e) => {
       setGlobalLegalTab(e.detail?.tab || 'privacy');
       setIsGlobalLegalOpen(true);
     };
+    const handleOpenNotifs = () => {
+      setIsNotificationsOpen(true);
+    };
     window.addEventListener('aspire:open-legal', handleOpenLegal);
-    return () => window.removeEventListener('aspire:open-legal', handleOpenLegal);
+    window.addEventListener('aspire:open-notifications', handleOpenNotifs);
+    return () => {
+      window.removeEventListener('aspire:open-legal', handleOpenLegal);
+      window.removeEventListener('aspire:open-notifications', handleOpenNotifs);
+    };
   }, []);
-  const [notices, setNotices] = useState(() => {
-    try {
-      const saved = localStorage.getItem('aspire_notices_list');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          // Completely purge any legacy mock notices (n-1, n-2, n-3, etc)
-          const filtered = parsed.filter(n => n && !String(n.id).startsWith('n-'));
-          return filtered.map(n => ({
-            ...n,
-            courses: n.courses || n.targetCourses || ['All Courses']
-          }));
-        }
-      }
-    } catch (e) {}
-    return [];
-  });
+  const [notices, setNotices] = useState(() => getStoredNotices());
 
   useEffect(() => {
-    try {
-      localStorage.setItem('aspire_notices_list', JSON.stringify(notices));
-    } catch (e) {}
+    saveStoredNotices(notices);
   }, [notices]);
 
   useDataSync(['notices'], () => {
-    try {
-      const saved = localStorage.getItem('aspire_notices_list');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const filtered = parsed.filter(n => n && !String(n.id).startsWith('n-'));
-          setNotices(filtered.map(n => ({
-            ...n,
-            courses: n.courses || n.targetCourses || ['All Courses']
-          })));
-        }
-      }
-    } catch (e) {}
+    setNotices(getStoredNotices());
   });
 
-  const [pdfViewerData, setPdfViewerData] = useState(null);
+  const [isTeacherUploadOpen, setIsTeacherUploadOpen] = useState(false);
 
   // Authentication & Opening Screen States
   const [isLoggedIn, setIsLoggedIn] = useState(() => {
@@ -213,6 +239,28 @@ export default function App() {
     });
   };
 
+  // Register & synchronize device FCM push token with active user role/course
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    const activeUser = currentUser || getUserForRole(currentRole);
+    initFcmPushNotifications(activeUser, currentRole, (pushNotification) => {
+      loadDatabaseFromCloudinary()
+        .then((res) => {
+          if (res?.hydrated) {
+            window.dispatchEvent(new CustomEvent('aspire:cloud-notices-synced'));
+          }
+        })
+        .catch(() => {});
+
+      sendSystemNotification({
+        title: pushNotification?.title || pushNotification?.data?.title || '📢 Aspire Learning Centre',
+        message: pushNotification?.body || pushNotification?.data?.message || 'New notification received.',
+        id: pushNotification?.data?.noticeId || Date.now()
+      });
+    });
+    syncFcmTokenWithUser(activeUser, currentRole);
+  }, [isLoggedIn, currentRole, currentUser]);
+
   const [classesSubTab, setClassesSubTab] = useState('schedule');
 
   // Normalize course strings across all variations (JEE, NEET, MHT-CET, 9th, 10th, 11th, 12th)
@@ -234,11 +282,54 @@ export default function App() {
     return s.replace(/[^a-z0-9]/g, '');
   };
 
-  // Filter notices strictly based on role and enrolled course
+  // Filter notices strictly based on role, personal targeting, and enrolled course
   const isNoticeForUser = (notice, user, role) => {
     if (!notice) return false;
-    // Admins and teachers see all institute notices
-    if (role === 'admin' || role === 'teacher') return true;
+    if (role === 'admin') return true;
+
+    // Optional role targeting (e.g. ['student', 'parent'])
+    if (Array.isArray(notice.targetRoles) && notice.targetRoles.length > 0) {
+      if (!notice.targetRoles.includes(role)) return false;
+    }
+
+    // Individual student/parent targeting (for personal attendance & fee alerts)
+    if (notice.targetStudentId !== undefined || notice.targetStudentEmail || notice.targetStudentName) {
+      const norm = (v) => String(v || '').trim().toLowerCase();
+      const targetId = notice.targetStudentId !== undefined ? String(notice.targetStudentId) : '';
+      const targetEmail = norm(notice.targetStudentEmail);
+      const targetName = norm(notice.targetStudentName);
+
+      if (role === 'student') {
+        const uId = user?.id !== undefined ? String(user.id) : '';
+        const uEmail = norm(user?.email);
+        const uName = norm(user?.name);
+        return Boolean(
+          (targetId && uId && targetId === uId) ||
+          (targetEmail && uEmail && targetEmail === uEmail) ||
+          (targetName && uName && targetName === uName)
+        );
+      }
+
+      if (role === 'parent') {
+        const childId = user?.linkedChild?.id !== undefined ? String(user.linkedChild.id) : (user?.studentId !== undefined ? String(user.studentId) : '');
+        const childEmail = norm(user?.linkedChild?.email || user?.studentEmail);
+        const childName = norm(user?.linkedChild?.name || user?.childName || user?.studentName);
+        if (childId || childEmail || childName) {
+          return Boolean(
+            (targetId && childId && targetId === childId) ||
+            (targetEmail && childEmail && targetEmail === childEmail) ||
+            (targetName && childName && targetName === childName)
+          );
+        }
+      }
+
+      if (role === 'teacher') {
+        return false;
+      }
+    }
+
+    // Teachers see general & academic institute notices
+    if (role === 'teacher') return true;
 
     const targetCourses = notice.courses || notice.targetCourses;
     // If no course restriction or set to All Courses, visible to everyone
@@ -261,7 +352,7 @@ export default function App() {
         } catch (e) {}
       }
       if (!userCourse) {
-        userCourse = localStorage.getItem('aspire_user_course') || 'JEE';
+        userCourse = localStorage.getItem('aspire_user_course') || null;
       }
     } else if (role === 'parent') {
       userCourse = user?.linkedChild?.course || user?.linkedChild?.class || user?.linkedChildCourse || user?.course;
@@ -272,7 +363,7 @@ export default function App() {
         } catch (e) {}
       }
       if (!userCourse) {
-        userCourse = localStorage.getItem('aspire_parent_child_course') || localStorage.getItem('aspire_user_course') || 'JEE';
+        userCourse = localStorage.getItem('aspire_parent_child_course') || localStorage.getItem('aspire_user_course') || null;
       }
     }
 
@@ -300,25 +391,36 @@ export default function App() {
     setNotices(prev => prev.map(n => n.id === id ? ({ ...n, read: true }) : n));
   };
 
-  // Teacher submits attendance → generate live notifications for parents & students
+  // Teacher submits attendance → generate targeted live notifications for respective parents & students
   const handleAttendanceSubmit = ({ batchName, subject, time, students }) => {
     const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-    const newNotifs = students.map(s => {
+    const storedStudents = getStoredStudents();
+    const newNotifs = (students || []).map(s => {
+      const matched = storedStudents.find(st => String(st.id) === String(s.id) || (st.name && st.name === s.name));
+      const studentCourse = s.course || matched?.course || batchName;
       const isAbsent = s.status === 'Absent';
       return {
-        id: `att-${s.id}-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+        id: `att-${s.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title: isAbsent ? `⚠️ Attendance Alert: ${s.name} Absent` : `✅ Attendance: ${s.name} Present`,
         message: isAbsent
           ? `Parent Alert: ${s.name} was marked ABSENT for today's ${time} ${subject} class (${batchName}). Please contact institute if this is an error.`
           : `${s.name} attended today's ${time} ${subject} class (${batchName}). Marked by faculty.`,
         category: 'Attendance',
+        courses: studentCourse ? [studentCourse] : ['All Courses'],
+        targetRoles: ['student', 'parent'],
+        targetStudentId: s.id,
+        targetStudentName: s.name,
+        targetStudentEmail: s.email || matched?.email,
         priority: isAbsent ? 'high' : 'normal',
         timestamp: 'Just now',
         date: today,
         read: false
       };
     });
-    setNotices(prev => [...newNotifs, ...prev]);
+    const published = publishTargetedNoticesBatch(newNotifs);
+    if (published.length > 0) {
+      setNotices(getStoredNotices());
+    }
   };
 
   // Listen for admin attendance corrections
@@ -327,45 +429,49 @@ export default function App() {
       if (e.detail?.updatedBy === 'admin') {
         const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
         const { studentId, newStatus } = e.detail;
-        setNotices(prev => [{
+        const storedStudents = getStoredStudents();
+        const matched = storedStudents.find(st => String(st.id) === String(studentId));
+        publishTargetedNotice({
           id: `admin-att-${studentId}-${Date.now()}`,
-          title: `Attendance Corrected by Admin`,
-          message: `Attendance status for student #${studentId} was updated to ${newStatus} by Institute Admin.`,
+          title: `Attendance Corrected: ${matched?.name || `Student #${studentId}`}`,
+          message: `Attendance status for ${matched?.name || `student #${studentId}`} was updated to ${newStatus} by Institute Admin.`,
           category: 'Attendance',
-          priority: 'normal',
+          courses: matched?.course ? [matched.course] : ['All Courses'],
+          targetRoles: ['student', 'parent'],
+          targetStudentId: studentId,
+          targetStudentName: matched?.name,
+          targetStudentEmail: matched?.email,
+          priority: newStatus === 'Absent' ? 'high' : 'normal',
           timestamp: 'Just now',
           date: today,
           read: false
-        }, ...prev]);
+        });
+        setNotices(getStoredNotices());
       }
     };
     window.addEventListener('aspire:attendance-updated', handleAttendanceChange);
     return () => window.removeEventListener('aspire:attendance-updated', handleAttendanceChange);
   }, []);
 
-  // Listen for admin fee alerts and add notice to notifications board
+  // Listen for admin fee alerts and persist/broadcast targeted notice
   useEffect(() => {
     const handleFeeAlert = (e) => {
       if (e.detail?.notice) {
-        setNotices(prev => [e.detail.notice, ...prev.filter(n => n.id !== e.detail.notice.id)]);
-        sendSystemNotification({
-          title: `🔔 ${e.detail.notice.title || 'Fee Alert'}`,
-          message: e.detail.notice.message || 'Fee account status update.',
-          id: e.detail.notice.id
-        });
+        publishTargetedNotice(e.detail.notice);
+        setNotices(getStoredNotices());
       }
     };
     window.addEventListener('aspire:fee-alert', handleFeeAlert);
     return () => window.removeEventListener('aspire:fee-alert', handleFeeAlert);
   }, []);
 
-  // Listen for live broadcast notices from Admin (instant cross-device Supabase Realtime + Cloud sync)
+  // Listen for live broadcast notices & Cloudinary updates (cross-tab + cross-device sync)
   useEffect(() => {
-    // Helper to safely trigger notification if user is student/parent and not alerted yet
+    // Helper to safely trigger notification if user matches targeting and has not been alerted yet
     const notifyIfApplicable = (notice) => {
       if (!notice) return;
       const activeRole = localStorage.getItem('aspire_user_role') || currentRole || 'student';
-      if (activeRole === 'admin') return; // Admins don't get popup notifications for notices
+      if (activeRole === 'admin') return; // Posting admin does not get popup notifications
 
       const activeUser = currentUser || getUserForRole(activeRole);
       const applies = isNoticeForUser(notice, activeUser, activeRole);
@@ -375,7 +481,7 @@ export default function App() {
         const alerted = JSON.parse(localStorage.getItem('aspire_alerted_notices') || '[]');
         if (!alerted.includes(notice.id)) {
           alerted.push(notice.id);
-          localStorage.setItem('aspire_alerted_notices', JSON.stringify(alerted.slice(-80)));
+          localStorage.setItem('aspire_alerted_notices', JSON.stringify(alerted.slice(-120)));
           sendSystemNotification({
             title: `📢 ${notice.title || 'Aspire Notice'}`,
             message: notice.message || 'New announcement posted by Institute Admin.',
@@ -391,58 +497,39 @@ export default function App() {
       }
     };
 
-    // 1. Supabase Realtime broadcast listener (instant push to other devices)
-    const unsubscribe = subscribeToNoticeBroadcasts((incomingNotice) => {
-      setNotices(prev => {
-        if (prev.some(n => n.id === incomingNotice.id)) return prev;
-        return [incomingNotice, ...prev];
-      });
-      notifyIfApplicable(incomingNotice);
-    });
+    const notifyPendingCloudNotices = () => {
+      const latest = getStoredNotices();
+      setNotices(latest);
+      latest.filter(n => !n.read).slice(0, 5).forEach(notifyIfApplicable);
+    };
 
-    // 2. Fetch from Supabase Cloud on load and on interval (for offline/newly opened devices)
-    const syncCloud = async () => {
-      try {
-        const cloudNotices = await fetchNoticesFromCloud();
-        if (cloudNotices && cloudNotices.length > 0) {
-          setNotices(prev => {
-            const existingIds = new Set(prev.map(n => n.id));
-            const newOnes = cloudNotices.filter(cn => !existingIds.has(cn.id));
-            if (newOnes.length === 0) return prev;
-            newOnes.forEach(n => notifyIfApplicable(n));
-            return [...newOnes, ...prev];
-          });
-        }
-      } catch (err) {
-        console.warn('[App] syncCloud error:', err);
+    // 1. BroadcastChannel / CustomEvent listener (new + delete)
+    const unsubscribe = subscribeToNoticeBroadcasts(
+      (incomingNotice) => {
+        setNotices(prev => {
+          if (prev.some(n => n.id === incomingNotice.id)) return prev;
+          return [incomingNotice, ...prev];
+        });
+        notifyIfApplicable(incomingNotice);
+      },
+      (deletedId) => {
+        setNotices(prev => prev.filter(n => n.id !== deletedId));
       }
-    };
+    );
 
-    syncCloud();
-    const pollInterval = setInterval(syncCloud, 12000); // 12-second background sync fallback
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') syncCloud();
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-
-    // 3. LocalStorage storage event for multi-tab on same machine
+    // 2. LocalStorage storage event for multi-tab on same machine
     const handleStorageChange = (e) => {
       if (e.key === 'aspire_notices_list' && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          if (Array.isArray(parsed)) {
-            setNotices(parsed);
-          }
-        } catch (err) {}
+        notifyPendingCloudNotices();
       }
     };
     window.addEventListener('storage', handleStorageChange);
+    window.addEventListener('aspire:cloud-notices-synced', notifyPendingCloudNotices);
 
     return () => {
       unsubscribe();
-      clearInterval(pollInterval);
-      document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('aspire:cloud-notices-synced', notifyPendingCloudNotices);
     };
   }, [currentUser, currentRole]);
 
@@ -453,7 +540,7 @@ export default function App() {
   const isCreateTestOpenRef = useRef(isCreateTestOpen);
   const isNotificationsOpenRef = useRef(isNotificationsOpen);
   const isPermissionsOpenRef = useRef(isPermissionsOpen);
-  const pdfViewerDataRef = useRef(pdfViewerData);
+  const isTeacherUploadOpenRef = useRef(isTeacherUploadOpen);
   const showOpeningScreenRef = useRef(showOpeningScreen);
   const isLoggedInRef = useRef(isLoggedIn);
   const lastBackHandledTimeRef = useRef(0);
@@ -465,7 +552,7 @@ export default function App() {
   useEffect(() => { isCreateTestOpenRef.current = isCreateTestOpen; }, [isCreateTestOpen]);
   useEffect(() => { isNotificationsOpenRef.current = isNotificationsOpen; }, [isNotificationsOpen]);
   useEffect(() => { isPermissionsOpenRef.current = isPermissionsOpen; }, [isPermissionsOpen]);
-  useEffect(() => { pdfViewerDataRef.current = pdfViewerData; }, [pdfViewerData]);
+  useEffect(() => { isTeacherUploadOpenRef.current = isTeacherUploadOpen; }, [isTeacherUploadOpen]);
   useEffect(() => { showOpeningScreenRef.current = showOpeningScreen; }, [showOpeningScreen]);
   useEffect(() => { isLoggedInRef.current = isLoggedIn; }, [isLoggedIn]);
 
@@ -511,8 +598,8 @@ export default function App() {
         lastExitTapTimeRef.current = 0;
         return;
       }
-      if (pdfViewerDataRef.current) {
-        setPdfViewerData(null);
+      if (isTeacherUploadOpenRef.current) {
+        setIsTeacherUploadOpen(false);
         lastExitTapTimeRef.current = 0;
         return;
       }
@@ -695,92 +782,25 @@ export default function App() {
     tabHistoryRef.current = ['home'];
   };
 
-  // Mobile OAuth redirect deep link listener (com.aspire.learning://auth#access_token=...)
-  useEffect(() => {
-    let urlListener = null;
-
-    const initOAuthListener = async () => {
-      try {
-        urlListener = await CapApp.addListener('appUrlOpen', async (data) => {
-          try {
-            await Browser.close();
-          } catch (e) {}
-
-          const rawUrl = data?.url;
-          if (!rawUrl) return;
-
-          // Parse hash fragment from OAuth callback
-          if (rawUrl.includes('access_token')) {
-            const hashIndex = rawUrl.indexOf('#');
-            if (hashIndex !== -1) {
-              const hash = rawUrl.substring(hashIndex + 1);
-              const params = new URLSearchParams(hash);
-              const accessToken = params.get('access_token');
-              const refreshToken = params.get('refresh_token');
-
-              if (accessToken) {
-                const { data: sessionData, error: sessionErr } = await supabase.auth.setSession({
-                  access_token: accessToken,
-                  refresh_token: refreshToken || ''
-                });
-
-                if (!sessionErr && sessionData?.user) {
-                  const userMeta = sessionData.user.user_metadata || {};
-                  handleLoginSuccess({
-                    id: sessionData.user.id,
-                    email: sessionData.user.email,
-                    role: userMeta.role || 'student',
-                    name: userMeta.full_name || sessionData.user.email?.split('@')[0] || 'ASPIRE User',
-                    course: userMeta.course || 'JEE'
-                  });
-                }
-              }
-            }
-          }
-        });
-      } catch (err) {
-        console.error('Deep link listener error:', err);
+  const handleSwitchRole = (newRole) => {
+    if (!newRole || newRole === currentRole) return;
+    const nextUser = getUserForRole(newRole);
+    setCurrentRole(newRole);
+    setCurrentUser(nextUser);
+    setActiveTab('home');
+    setTabHistory(['home']);
+    tabHistoryRef.current = ['home'];
+    try {
+      localStorage.setItem('aspire_user_role', newRole);
+      if (nextUser?.course) {
+        localStorage.setItem('aspire_user_course', nextUser.course);
       }
-    };
+    } catch (e) {}
+  };
 
-    initOAuthListener();
-
-    // Supabase auth state change subscription
-    const { data: authSub } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session?.user) {
-        const currentSavedRole = localStorage.getItem('aspire_user_role');
-        const currentSavedLoggedIn = localStorage.getItem('aspire_is_logged_in');
-        const userMeta = session.user.user_metadata || {};
-        const incomingRole = userMeta.role || 'student';
-
-        // Retain active Admin session; ignore background auth changes from created students/teachers/parents
-        if (currentSavedLoggedIn === 'true' && currentSavedRole === 'admin' && incomingRole !== 'admin') {
-          console.info('[ASPIRE] Retaining active Admin session; ignoring background auth event for:', session.user.email);
-          return;
-        }
-
-        try {
-          await Browser.close();
-        } catch (e) {}
-        handleLoginSuccess({
-          id: session.user.id,
-          email: session.user.email,
-          role: incomingRole,
-          name: userMeta.full_name || session.user.email?.split('@')[0] || 'ASPIRE User',
-          course: userMeta.course || 'JEE'
-        });
-      }
-    });
-
-    return () => {
-      if (urlListener && urlListener.remove) {
-        urlListener.remove();
-      }
-      if (authSub?.subscription) {
-        authSub.subscription.unsubscribe();
-      }
-    };
-  }, []);
+  const handleOpenExternalDoc = (item) => {
+    openDocumentExternally(item?.attachmentUrl || item?.paperUrl || item?.url);
+  };
 
   // Student Screens (5 Tabs matching BottomNav)
   const studentTabs = [
@@ -790,7 +810,7 @@ export default function App() {
         <StudentHome
           user={currentUser || mockUsers.student}
           onNavigate={handleStudentNavigate}
-          onOpenTestPaper={(paper) => setPdfViewerData(paper)}
+          onOpenTestPaper={handleOpenExternalDoc}
         />
       )
     },
@@ -803,13 +823,13 @@ export default function App() {
     {
       id: 'tests',
       component: (
-        <TestsView onOpenTestPaper={(paper) => setPdfViewerData(paper)} />
+        <TestsView onOpenTestPaper={handleOpenExternalDoc} />
       )
     },
     {
       id: 'materials',
       component: (
-        <StudyMaterial onOpenViewer={(paper) => setPdfViewerData(paper)} />
+        <StudyMaterial onOpenViewer={handleOpenExternalDoc} />
       )
     },
     {
@@ -835,7 +855,7 @@ export default function App() {
           user={currentUser || mockUsers.teacher}
           onNavigate={handleTabChange}
           onOpenCreateTest={() => setIsCreateTestOpen(true)}
-          onOpenUploadMaterial={() => setPdfViewerData({ title: 'Physics Chapter 1 Notes', subtitle: 'Upload & Preview Desk' })}
+          onOpenUploadMaterial={() => setIsTeacherUploadOpen(true)}
         />
       )
     },
@@ -860,6 +880,7 @@ export default function App() {
         <StudentProfile
           user={currentUser || mockUsers.teacher}
           onLogout={handleLogout}
+          onUpdateAvatar={handleUpdateAvatar}
           onUpdateUser={handleUpdateUser}
           onOpenPermissions={() => setIsPermissionsOpen(true)}
         />
@@ -875,7 +896,7 @@ export default function App() {
         <ParentHome
           user={currentUser || mockUsers.parent}
           onNavigate={handleTabChange}
-          onOpenTestPaper={(paper) => setPdfViewerData(paper)}
+          onOpenTestPaper={handleOpenExternalDoc}
         />
       )
     },
@@ -888,7 +909,7 @@ export default function App() {
     {
       id: 'performance',
       component: (
-        <ParentPerformance onOpenTestPaper={(paper) => setPdfViewerData(paper)} />
+        <ParentPerformance onOpenTestPaper={handleOpenExternalDoc} />
       )
     },
     {
@@ -903,6 +924,7 @@ export default function App() {
         <StudentProfile
           user={currentUser || mockUsers.parent}
           onLogout={handleLogout}
+          onUpdateAvatar={handleUpdateAvatar}
           onUpdateUser={handleUpdateUser}
           onOpenPermissions={() => setIsPermissionsOpen(true)}
         />
@@ -919,6 +941,7 @@ export default function App() {
       {/* Universal Header */}
       <Header
         currentRole={currentRole}
+        onRoleChange={handleSwitchRole}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
         unreadCount={unreadNoticesCount}
       />
@@ -981,16 +1004,11 @@ export default function App() {
         setActiveTab={handleTabChange}
       />
 
-      {/* In-App Protected PDF Viewer Modal */}
-      {pdfViewerData && (
-        <ProtectedPdfViewer
-          title={pdfViewerData.title}
-          subtitle={pdfViewerData.subtitle}
-          studentName={currentUser ? currentUser.name : 'Student'}
-          rollNo={currentUser?.rollNumber || ''}
-          onClose={() => setPdfViewerData(null)}
-        />
-      )}
+      {/* Teacher Upload Study Material Modal */}
+      <AdminStudyAndTestMaterialModal
+        isOpen={isTeacherUploadOpen}
+        onClose={() => setIsTeacherUploadOpen(false)}
+      />
 
       {/* Teacher Create Test Modal */}
       <CreateTestModal

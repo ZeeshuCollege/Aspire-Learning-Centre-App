@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Cookie, Shield, Check, Settings, X } from 'lucide-react';
+import { Cookie, Settings, X } from 'lucide-react';
 import { getCookiePreferences, saveCookiePreferences } from '../../lib/consentService';
 
 export default function CookieConsentBanner({ onOpenLegalModal }) {

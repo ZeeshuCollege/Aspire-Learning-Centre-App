@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   X, Download, Printer, Share2, FileText, CheckCircle2,
   Loader2, AlertCircle, Table, Users, BookOpen, DollarSign,
-  Calendar, Award
+  Calendar, Award, CloudUpload
 } from 'lucide-react';
 import {
   collectInstituteTablesData,
@@ -13,6 +13,7 @@ import {
   downloadBlobFile,
   FILE_BASE_NAME
 } from '../../lib/exportDataService';
+import { syncDatabaseToCloudinary } from '../../lib/cloudinaryStorage';
 
 export default function AdminExportModal({
   isOpen,
@@ -104,6 +105,19 @@ export default function AdminExportModal({
     const doc = generatePDFDocument(data);
     const pdfBlob = doc.output('blob');
     await downloadBlobFile(pdfBlob, `${FILE_BASE_NAME}.pdf`);
+  };
+
+  const handleCloudinaryBackup = async () => {
+    setStatus('processing');
+    setStatusMessage('Syncing institute database snapshot to Cloudinary...');
+    try {
+      const res = await syncDatabaseToCloudinary();
+      setStatus('ready');
+      setStatusMessage(`✓ Database snapshot synced to Cloudinary (${res.bytes || 0} bytes).`);
+    } catch (err) {
+      setStatus('error');
+      setStatusMessage(err?.message || 'Cloudinary backup sync failed. Check server connection.');
+    }
   };
 
   if (!isOpen) return null;
@@ -423,6 +437,28 @@ export default function AdminExportModal({
             >
               <Share2 size={16} />
               <span>Share / Save File to Phone Storage</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCloudinaryBackup}
+              style={{
+                padding: '11px 16px',
+                background: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                borderRadius: '10px',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                color: '#1d4ed8',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px'
+              }}
+            >
+              <CloudUpload size={16} />
+              <span>Sync Database Backup to Cloudinary</span>
             </button>
           </div>
 

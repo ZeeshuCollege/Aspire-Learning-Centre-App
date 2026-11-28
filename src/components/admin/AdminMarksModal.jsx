@@ -6,6 +6,7 @@ import { getStoredStudents, saveStoredStudents } from '../../lib/userAuthStore';
 import { COURSE_OPTIONS } from './AdminStudyMaterialsModal';
 import MobileDropdown from '../common/MobileDropdown';
 import { broadcastDataChange, useDataSync } from '../../lib/syncEvents';
+import { publishTargetedNotice } from '../../lib/notificationService';
 
 export default function AdminMarksModal({ isOpen, onClose }) {
   const [tests, setTests] = useState([]);
@@ -320,6 +321,18 @@ export default function AdminMarksModal({ isOpen, onClose }) {
         marks: studentMarks
       });
       broadcastDataChange('tests', { updatedTestId: selectedTestId });
+
+      const targetCourse = activeTest.course && activeTest.course !== 'All'
+        ? activeTest.course
+        : (selectedCourseFilter !== 'All' ? selectedCourseFilter : 'All Courses');
+      publishTargetedNotice({
+        title: `📊 Marks Published: ${activeTest.title}`,
+        message: `Scores for ${activeTest.title} (${activeTest.subject}) are now published for ${targetCourse}.`,
+        category: 'Marks',
+        courses: [targetCourse],
+        targetRoles: ['student', 'parent'],
+        priority: 'high'
+      });
 
       setSuccessToast(`✓ Marks successfully uploaded & published for "${activeTest.title}"!`);
       setTimeout(() => setSuccessToast(''), 3500);

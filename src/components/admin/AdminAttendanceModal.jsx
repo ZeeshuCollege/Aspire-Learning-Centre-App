@@ -9,6 +9,7 @@ import { getStoredStudents } from '../../lib/userAuthStore';
 import { getTodayDateKey, getBatchAttendance, saveBatchAttendance } from '../../lib/attendanceService';
 import MobileDropdown from '../common/MobileDropdown';
 import { useDataSync } from '../../lib/syncEvents';
+import { publishTargetedNoticesBatch } from '../../lib/notificationService';
 
 export default function AdminAttendanceModal({ isOpen, onClose }) {
   const [activeTab, setActiveTab] = useState('mark'); // 'mark' | 'records'
@@ -205,6 +206,27 @@ export default function AdminAttendanceModal({ isOpen, onClose }) {
         ...prev,
         [`${selectedLectureForAttendance.id}_${attendanceDate}`]: meta
       }));
+
+      const perStudentNotifs = courseStudents.map(s => {
+        const st = modalStudentStatusMap[s.id] || 'Present';
+        const isAbsent = st === 'Absent';
+        return {
+          id: `att-admin-${selectedLectureForAttendance.id}-${s.id}-${attendanceDate}-${Date.now()}`,
+          title: isAbsent ? `⚠️ Attendance Alert: ${s.name} Absent` : `✅ Attendance: ${s.name} Present`,
+          message: isAbsent
+            ? `Parent Alert: ${s.name} was marked ABSENT for ${selectedLectureForAttendance.subject} (${selectedLectureForAttendance.time}) on ${attendanceDate}.`
+            : `${s.name} was marked Present for ${selectedLectureForAttendance.subject} (${selectedLectureForAttendance.time}) on ${attendanceDate}.`,
+          category: 'Attendance',
+          courses: s.course ? [s.course] : (selectedCourse ? [selectedCourse] : ['All Courses']),
+          targetRoles: ['student', 'parent'],
+          targetStudentId: s.id,
+          targetStudentName: s.name,
+          targetStudentEmail: s.email,
+          priority: isAbsent ? 'high' : 'normal',
+          date: attendanceDate
+        };
+      });
+      publishTargetedNoticesBatch(perStudentNotifs);
 
       setToastMessage(`✓ Attendance saved for ${selectedLectureForAttendance.subject} (${pCount}/${tCount} Present)`);
       setTimeout(() => setToastMessage(''), 3500);

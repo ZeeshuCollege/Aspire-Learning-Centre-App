@@ -10,8 +10,6 @@ export default function FullAttendanceReportModal({ isOpen, onClose }) {
   const [isClosing, setIsClosing] = useState(false);
   const [selectedLecture, setSelectedLecture] = useState(null);
 
-  if (!isOpen) return null;
-
   const handleClose = () => {
     if (isClosing) return;
     setIsClosing(true);
@@ -38,11 +36,13 @@ export default function FullAttendanceReportModal({ isOpen, onClose }) {
     return () => window.removeEventListener('app:back', handleReportBack);
   }, [isOpen, selectedLecture, isClosing]);
 
+  if (!isOpen) return null;
+
   const lectures = mockLectureAttendance;
   const totalLectures = lectures.length;
   const presentCount = lectures.filter(l => l.status === 'Present').length;
   const absentCount = lectures.filter(l => l.status === 'Absent').length;
-  const attendancePercentage = Math.round((presentCount / totalLectures) * 100);
+  const attendancePercentage = totalLectures > 0 ? Math.round((presentCount / totalLectures) * 100) : 0;
 
   const subjects = ['All', 'Physics', 'Chemistry', 'Mathematics', 'Biology'];
 

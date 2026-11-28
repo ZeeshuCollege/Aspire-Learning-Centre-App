@@ -1,26 +1,24 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Search, Plus, CheckCircle2, Bell, Edit3, Check,
-  X, IndianRupee, Send, ArrowLeft, Sparkles, AlertCircle,
-  Settings, Sliders, FileText, CheckCircle, Save, BookOpen, Layers
+  Search, Plus, CheckCircle2, Bell, Edit3,
+  X, ArrowLeft, Sparkles, AlertCircle,
+  Settings, Sliders, FileText, CheckCircle, Save, BookOpen
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import {
   getStoredFees,
-  saveStoredFees,
   updateStudentFeeRecord,
   markStudentAsFullPaid,
   addManualFeeRecord,
   sendFeeNotificationAlert,
   formatFeeAmount,
   formatFeeFraction,
-  fetchFeesFromSupabase,
+  syncStoredFeesWithStudents,
   getCourseDefaultFees,
   saveCourseDefaultFees,
   updateCourseDefaultFee,
   getDefaultFeeForCourse
 } from '../../lib/feeService';
-import { getStoredStudents } from '../../lib/userAuthStore';
 import { COURSE_OPTIONS } from './AdminStudyMaterialsModal';
 import MobileDropdown from '../common/MobileDropdown';
 import { useDataSync } from '../../lib/syncEvents';
@@ -135,20 +133,20 @@ export default function AdminFeesModal({ isOpen, onClose }) {
     setNewCustomCourseFee('');
   };
 
-  // Load fees on open (Initial cache + Live Supabase Backend Query)
+  // Load fees on open (Initial cache + sync with local student roster)
   useEffect(() => {
     if (!isOpen) return;
     setFeesList(getStoredFees());
     setIsSyncing(true);
 
-    fetchFeesFromSupabase()
+    syncStoredFeesWithStudents()
       .then(liveData => {
         if (Array.isArray(liveData) && liveData.length > 0) {
           setFeesList(liveData);
         }
       })
       .catch(err => {
-        console.warn('[AdminFeesModal] Live Supabase fetch notice:', err?.message);
+        console.warn('[AdminFeesModal] Local fees sync notice:', err?.message);
       })
       .finally(() => {
         setIsSyncing(false);
@@ -401,7 +399,7 @@ export default function AdminFeesModal({ isOpen, onClose }) {
               <span>Track dues & alerts</span>
               <span>•</span>
               <span style={{ color: isSyncing ? '#0284c7' : '#16a34a', fontWeight: 600 }}>
-                {isSyncing ? '⏳ Syncing...' : '☁️ Supabase Backend'}
+                {isSyncing ? '⏳ Syncing...' : '💾 Local Storage'}
               </span>
             </p>
           </div>

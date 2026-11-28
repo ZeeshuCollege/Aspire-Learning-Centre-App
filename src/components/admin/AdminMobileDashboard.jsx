@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { mockNotices as initialNotices, DEFAULT_GREY_AVATAR } from '../../lib/mockData';
+import { DEFAULT_GREY_AVATAR } from '../../lib/mockData';
 import {
   getStoredStudents, saveStoredStudents, deleteStoredStudent,
   getStoredTeachers, saveStoredTeachers, deleteStoredTeacher,
   getStoredParents, saveStoredParents, deleteStoredParent,
   addRegisteredUser
 } from '../../lib/userAuthStore';
-import { getStoredFees, getDefaultFeeForCourse, createOrUpdateStudentFeeRecord } from '../../lib/feeService';
+import { getDefaultFeeForCourse, createOrUpdateStudentFeeRecord } from '../../lib/feeService';
 import {
   BookOpen, Plus, Search,
   Download, ChevronRight, Calendar, Trash2, Award,
@@ -14,8 +14,7 @@ import {
   Users, GraduationCap, Bell, UserX, CheckSquare
 } from 'lucide-react';
 import ScreenSlider from '../common/ScreenSlider';
-import AdminStudyMaterialsModal, { COURSE_OPTIONS, SUBJECT_OPTIONS } from './AdminStudyMaterialsModal';
-import AdminTestsModal from './AdminTestsModal';
+import { COURSE_OPTIONS, SUBJECT_OPTIONS } from './AdminStudyMaterialsModal';
 import AdminStudyAndTestMaterialModal from './AdminStudyAndTestMaterialModal';
 import AdminTimetableModal from './AdminTimetableModal';
 import AdminAttendanceModal from './AdminAttendanceModal';
@@ -27,7 +26,7 @@ import AdminCourseDetailsModal from './AdminCourseDetailsModal';
 import AdminExportModal from './AdminExportModal';
 import MobileDropdown from '../common/MobileDropdown';
 import LegalCentreModal from '../common/LegalCentreModal';
-import { broadcastNotice } from '../../lib/notificationService';
+import { publishTargetedNotice, deleteStoredNotice, getStoredNotices } from '../../lib/notificationService';
 import { broadcastDataChange, useDataSync } from '../../lib/syncEvents';
 
 export default function AdminMobileDashboard({
@@ -63,10 +62,11 @@ export default function AdminMobileDashboard({
   const [showPerformanceModal, setShowPerformanceModal] = useState(false);
   const [showAdminLegalModal, setShowAdminLegalModal] = useState(false);
   const [adminLegalTab, setAdminLegalTab] = useState('privacy');
-  const [notices, setNotices] = useState(propNotices || initialNotices);
+  const [notices, setNotices] = useState(() => (Array.isArray(propNotices) ? propNotices : getStoredNotices()));
+  const [noticeToast, setNoticeToast] = useState('');
 
   useEffect(() => {
-    if (propNotices) {
+    if (Array.isArray(propNotices)) {
       setNotices(propNotices);
     }
   }, [propNotices]);
@@ -174,6 +174,7 @@ export default function AdminMobileDashboard({
     setStudents(getStoredStudents());
     setTeachers(getStoredTeachers());
     setParents(getStoredParents());
+    setNotices(getStoredNotices());
     try {
       const saved = localStorage.getItem('aspire_courses_list');
       if (saved) {
@@ -201,28 +202,23 @@ export default function AdminMobileDashboard({
   const toggleCourseSubject = (s) => setNewCourseSubjects(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s]);
   const toggleCourseFaculty = (f) => setNewCourseFaculty(prev => prev.includes(f) ? prev.filter(x => x !== f) : [...prev, f]);
 
-  const handleToggleAllCourses = () => {
-    setNewNoticeCourses(['All Courses']);
-  };
+  const handleNoticeCoursesChange = (selected) => {
+    const nextArr = Array.isArray(selected) ? selected : [];
+    const hadAll = newNoticeCourses.includes('All Courses');
+    const hasAll = nextArr.includes('All Courses');
 
-  const handleToggleCourse = (course) => {
-    setNewNoticeCourses(prev => {
-      // If "All Courses" was currently selected, clicking a specific course replaces "All Courses"
-      if (prev.includes('All Courses')) {
-        return [course];
-      }
-      if (prev.includes(course)) {
-        const next = prev.filter(c => c !== course);
-        return next.length === 0 ? ['All Courses'] : next;
-      } else {
-        const next = [...prev, course];
-        // If all individual courses are selected, reset to 'All Courses'
-        if (next.length === COURSE_OPTIONS.length) {
-          return ['All Courses'];
-        }
-        return next;
-      }
-    });
+    if (!hadAll && hasAll) {
+      setNewNoticeCourses(['All Courses']);
+      return;
+    }
+
+    const specific = nextArr.filter(c => c !== 'All Courses');
+    if (specific.length === 0 || specific.length >= COURSE_OPTIONS.length) {
+      setNewNoticeCourses(['All Courses']);
+      return;
+    }
+
+    setNewNoticeCourses(specific);
   };
 
   const handleAddNotice = (e) => {
@@ -233,41 +229,44 @@ export default function AdminMobileDashboard({
       ? ['All Courses']
       : newNoticeCourses;
 
-    const newNotice = {
+    const newNotice = publishTargetedNotice({
       id: `notif-${Date.now()}`,
       title: newNoticeTitle.trim(),
       message: newNoticeMsg.trim(),
       category: newNoticeCategory,
       courses: targetCourses,
       targetCourses: targetCourses,
-      priority: 'normal',
+      priority: newNoticeCategory === 'Exam' || newNoticeCategory === 'Fee' ? 'high' : 'normal',
       timestamp: 'Just now',
       date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
       read: false
-    };
+    });
 
+    const latestNotices = getStoredNotices();
     if (propSetNotices) {
-      propSetNotices(prev => [newNotice, ...prev]);
+      propSetNotices(latestNotices);
     }
-    setNotices(prev => [newNotice, ...prev]);
-
-    // Dispatch real system notification and broadcast cross-device/cross-tab
-    broadcastNotice(newNotice);
-    broadcastDataChange('notices', { notice: newNotice });
+    setNotices(latestNotices);
 
     setNewNoticeTitle('');
     setNewNoticeMsg('');
     setNewNoticeCategory('General');
     setNewNoticeCourses(['All Courses']);
     setShowAddNoticeForm(false);
+
+    const targetLabel = targetCourses.includes('All Courses') ? 'All Courses' : targetCourses.join(', ');
+    setNoticeToast(`✓ Notice "${newNotice.title}" published to ${targetLabel}!`);
+    setTimeout(() => setNoticeToast(''), 3500);
   };
 
   const handleDeleteNotice = (noticeId) => {
+    const updated = deleteStoredNotice(noticeId);
     if (propSetNotices) {
-      propSetNotices(prev => prev.filter(n => n.id !== noticeId));
+      propSetNotices(updated);
     }
-    setNotices(prev => prev.filter(n => n.id !== noticeId));
-    broadcastDataChange('notices', { deletedNoticeId: noticeId });
+    setNotices(updated);
+    setNoticeToast('✓ Notice deleted.');
+    setTimeout(() => setNoticeToast(''), 2500);
   };
 
   const handleExport = (format) => {
@@ -771,7 +770,7 @@ export default function AdminMobileDashboard({
         });
       }
 
-      setExportFeedback(`✓ User "${cleanName}" (${newUserRole.toUpperCase()}) saved and stored in Supabase!`);
+      setExportFeedback(`✓ User "${cleanName}" (${newUserRole.toUpperCase()}) saved locally!`);
       setTimeout(() => setExportFeedback(''), 4500);
 
       setNewUserName('');
@@ -1114,53 +1113,39 @@ export default function AdminMobileDashboard({
                 className="card"
                 onClick={() => setShowStudyAndTestModal(true)}
                 style={{
-                  gridColumn: '1 / -1',
-                  padding: '14px 16px',
+                  padding: '14px',
                   cursor: 'pointer',
-                  background: 'linear-gradient(135deg, #f0fdf4 0%, #f0f9ff 60%, #ffffff 100%)',
+                  background: 'linear-gradient(135deg, #f0f9ff 0%, #ffffff 100%)',
                   border: '1.5px solid #7dd3fc',
-                  borderRadius: '14px',
+                  borderRadius: '12px',
                   display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '12px',
-                  transition: 'transform 0.15s ease',
-                  boxShadow: '0 2px 6px rgba(2, 132, 199, 0.05)'
+                  flexDirection: 'column',
+                  gap: '6px',
+                  transition: 'transform 0.15s ease'
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                  <div style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '12px',
-                    background: 'linear-gradient(135deg, #0284c7 0%, #0d9488 100%)',
-                    color: '#ffffff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 4px 10px rgba(2, 132, 199, 0.2)',
-                    flexShrink: 0
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#e0f2fe', color: '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <BookOpen size={19} />
+                  </div>
+                  <span style={{
+                    fontSize: '10px',
+                    padding: '2px 7px',
+                    borderRadius: '999px',
+                    fontWeight: 700,
+                    background: '#e0f2fe',
+                    color: '#0369a1'
                   }}>
-                    <BookOpen size={20} />
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <h4 style={{ fontSize: '15px', fontWeight: 800, color: 'var(--brand-900)', margin: 0 }}>
-                        Study and Test Material
-                      </h4>
-                      <span className="badge badge-info" style={{ fontSize: '9.5px', padding: '1px 6px' }}>
-                        3 in 1
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)', display: 'block', marginTop: '2px' }}>
-                      Study Material • Question Paper • Solutions
-                    </span>
-                  </div>
+                    3 in 1
+                  </span>
                 </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#0284c7', fontWeight: 700, fontSize: '12px', flexShrink: 0 }}>
-                  <span>Open</span>
-                  <ChevronRight size={18} />
+                <div>
+                  <h4 style={{ fontSize: '14px', fontWeight: 800, color: 'var(--brand-900)', margin: '4px 0 2px 0' }}>
+                    Study &amp; Test
+                  </h4>
+                  <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                    Notes, Papers &amp; Solutions
+                  </span>
                 </div>
               </div>
 
@@ -1326,57 +1311,39 @@ export default function AdminMobileDashboard({
                 className="card"
                 onClick={() => setShowPerformanceModal(true)}
                 style={{
-                  gridColumn: 'span 2',
-                  padding: '14px 16px',
+                  padding: '14px',
                   cursor: 'pointer',
                   background: 'linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%)',
                   border: '1.5px solid #86efac',
                   borderRadius: '12px',
                   display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '12px',
-                  boxShadow: 'var(--shadow-card)',
-                  transition: 'transform 0.15s ease, border-color 0.15s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = '#22c55e';
-                  e.currentTarget.style.transform = 'translateY(-1.5px)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.borderColor = '#86efac';
-                  e.currentTarget.style.transform = 'translateY(0)';
+                  flexDirection: 'column',
+                  gap: '6px',
+                  transition: 'transform 0.15s ease'
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: '#dcfce7', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1px solid #bbf7d0' }}>
-                    <TrendingUp size={22} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#dcfce7', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <TrendingUp size={19} />
                   </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <h4 style={{ fontSize: '14px', fontWeight: 800, color: 'var(--brand-900)', margin: 0 }}>
-                        Student Performance
-                      </h4>
-                      <span style={{
-                        fontSize: '9.5px',
-                        padding: '1px 6px',
-                        borderRadius: '999px',
-                        fontWeight: 800,
-                        background: '#dcfce7',
-                        color: '#166534',
-                        fontFamily: 'var(--font-mono)'
-                      }}>
-                        ANALYTICS
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)', display: 'block', marginTop: '2px' }}>
-                      Search students, view progress cards & live line graphs
-                    </span>
-                  </div>
+                  <span style={{
+                    fontSize: '10px',
+                    padding: '2px 7px',
+                    borderRadius: '999px',
+                    fontWeight: 700,
+                    background: '#dcfce7',
+                    color: '#166534'
+                  }}>
+                    Analytics
+                  </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#15803d', fontWeight: 700, fontSize: '12px', flexShrink: 0 }}>
-                  <span>View</span>
-                  <ChevronRight size={18} />
+                <div>
+                  <h4 style={{ fontSize: '14px', fontWeight: 800, color: 'var(--brand-900)', margin: '4px 0 2px 0' }}>
+                    Performance
+                  </h4>
+                  <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                    Progress &amp; Line Graphs
+                  </span>
                 </div>
               </div>
             </div>
@@ -2511,6 +2478,20 @@ export default function AdminMobileDashboard({
 
             {/* Scrollable Container for Form and Notices — Prevents any box squeezing or clipping */}
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px', paddingRight: '2px' }}>
+              {noticeToast && (
+                <div style={{
+                  flexShrink: 0,
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  background: '#ecfdf5',
+                  border: '1px solid #86efac',
+                  color: '#15803d',
+                  fontSize: '12px',
+                  fontWeight: 700
+                }}>
+                  {noticeToast}
+                </div>
+              )}
               {showAddNoticeForm && (
                 <form
                   onSubmit={handleAddNotice}
@@ -2555,7 +2536,7 @@ export default function AdminMobileDashboard({
                       label="Target Courses (Multi-Select)"
                       title="Select Target Courses"
                       value={newNoticeCourses}
-                      onChange={setNewNoticeCourses}
+                      onChange={handleNoticeCoursesChange}
                       options={['All Courses', ...COURSE_OPTIONS]}
                       isMulti={true}
                       placeholder="Select Target Courses..."
@@ -3094,7 +3075,7 @@ export default function AdminMobileDashboard({
                   Cancel
                 </button>
                 <button type="submit" disabled={isSubmittingUser} className="btn-primary" style={{ flex: 1, fontSize: '13px', padding: '10px' }}>
-                  {isSubmittingUser ? 'Saving...' : 'Save & Store in Supabase'}
+                  {isSubmittingUser ? 'Saving...' : 'Save User'}
                 </button>
               </div>
             </form>
