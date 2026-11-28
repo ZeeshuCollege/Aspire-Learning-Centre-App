@@ -27,6 +27,7 @@ import { useDataSync } from './lib/syncEvents';
 import { openDocumentExternally } from './lib/cloudinaryStorage';
 import { loadDatabaseFromSupabase } from './lib/supabaseStorage';
 import { initFcmPushNotifications, syncFcmTokenWithUser } from './lib/fcmClient';
+import { registerServiceWorker, syncWebPushSubscription } from './lib/webPushClient';
 
 // Student Views
 import StudentHome from './components/student/StudentHome';
@@ -162,11 +163,43 @@ export default function App() {
       }
       setIsNotificationsOpen(true);
     };
+    const handleSwMessage = (event) => {
+      if (event?.data?.type === 'ASPIRE_NOTIFICATION_CLICK' && event?.data?.data) {
+        window.dispatchEvent(new CustomEvent('aspire:open-notifications', {
+          detail: { data: event.data.data }
+        }));
+      }
+    };
+
     window.addEventListener('aspire:open-legal', handleOpenLegal);
     window.addEventListener('aspire:open-notifications', handleOpenNotifs);
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      registerServiceWorker();
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const notifCategory = params.get('notifCategory');
+      const notifId = params.get('notifId');
+      if (notifCategory || notifId) {
+        window.dispatchEvent(new CustomEvent('aspire:open-notifications', {
+          detail: { data: { noticeId: notifId || '', category: notifCategory || 'General' } }
+        }));
+        params.delete('notifCategory');
+        params.delete('notifId');
+        const nextQs = params.toString();
+        const nextUrl = window.location.pathname + (nextQs ? `?${nextQs}` : '') + window.location.hash;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    } catch {}
+
     return () => {
       window.removeEventListener('aspire:open-legal', handleOpenLegal);
       window.removeEventListener('aspire:open-notifications', handleOpenNotifs);
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
     };
   }, []);
   const [notices, setNotices] = useState(() => getStoredNotices());
@@ -274,6 +307,7 @@ export default function App() {
       });
     });
     syncFcmTokenWithUser(activeUser, currentRole);
+    syncWebPushSubscription(activeUser, currentRole);
   }, [isLoggedIn, currentRole, currentUser]);
 
   const [classesSubTab, setClassesSubTab] = useState('schedule');

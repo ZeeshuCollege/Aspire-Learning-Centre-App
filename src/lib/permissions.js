@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { subscribeWebPush } from './webPushClient';
 
 // Native Android Plugin Bridge for runtime permissions (POST_NOTIFICATIONS, CAMERA, RECORD_AUDIO)
 const NativeAppPermissions = registerPlugin('AppPermissions');
@@ -69,7 +70,11 @@ export const requestNotificationPermission = async () => {
       return !!res?.granted;
     } else if ('Notification' in window) {
       const perm = await Notification.requestPermission();
-      return perm === 'granted';
+      if (perm === 'granted') {
+        await subscribeWebPush();
+        return true;
+      }
+      return false;
     }
   } catch (e) {
     console.warn('Notification permission request error:', e);

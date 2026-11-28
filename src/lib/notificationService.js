@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { isMarketingUnsubscribed } from './consentService';
 import { broadcastDataChange } from './syncEvents';
 import { dispatchFcmPush } from './fcmClient';
+import { dispatchWebPush } from './webPushClient';
 
 const NativeAppPermissions = registerPlugin('AppPermissions');
 const NOTICES_STORAGE_KEY = 'aspire_notices_list';
@@ -55,14 +56,42 @@ export async function sendSystemNotification({ title, message, body, id, categor
     }
   }
 
-  // 2. Web Notification Fallback
+  // 2. Web & iOS Home Screen PWA Notification Fallback
   try {
     if (typeof window !== 'undefined' && 'Notification' in window) {
-      if (Notification.permission === 'granted') {
+      let perm = Notification.permission;
+      if (perm !== 'granted' && perm !== 'denied') {
+        perm = await Notification.requestPermission();
+      }
+      if (perm === 'granted') {
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+          try {
+            const reg = await navigator.serviceWorker.ready;
+            if (reg && typeof reg.showNotification === 'function') {
+              await reg.showNotification(notifTitle, {
+                body: notifMessage,
+                icon: '/logo.png',
+                badge: '/logo.png',
+                tag: String(notifId),
+                renotify: true,
+                vibrate: [200, 100, 200],
+                data: {
+                  noticeId: rawId,
+                  category: notifCategory,
+                  url: '/'
+                }
+              });
+              return { success: true };
+            }
+          } catch (swErr) {
+            console.warn('[NotificationService] SW showNotification fallback:', swErr);
+          }
+        }
+
         const notif = new Notification(notifTitle, {
           body: notifMessage,
-          icon: '/favicon.ico',
-          badge: '/favicon.ico',
+          icon: '/logo.png',
+          badge: '/logo.png',
           tag: String(notifId),
           vibrate: [200, 100, 200]
         });
@@ -72,21 +101,6 @@ export async function sendSystemNotification({ title, message, body, id, categor
           triggerOpen();
         };
         return { success: true };
-      } else if (Notification.permission !== 'denied') {
-        const perm = await Notification.requestPermission();
-        if (perm === 'granted') {
-          const notif = new Notification(notifTitle, {
-            body: notifMessage,
-            icon: '/favicon.ico',
-            tag: String(notifId)
-          });
-          notif.onclick = () => {
-            window.focus();
-            notif.close();
-            triggerOpen();
-          };
-          return { success: true };
-        }
       }
     }
   } catch (err) {
@@ -183,6 +197,7 @@ export function publishTargetedNotice(rawNotice) {
   broadcastNotice(notice);
   broadcastDataChange('notices', { notice, action: 'publish' });
   dispatchFcmPush(notice);
+  dispatchWebPush(notice);
   return notice;
 }
 
@@ -202,6 +217,7 @@ export function publishTargetedNoticesBatch(rawNotices = []) {
   normalized.forEach(notice => broadcastNotice(notice));
   broadcastDataChange('notices', { action: 'batch-publish', count: normalized.length });
   dispatchFcmPush(normalized);
+  dispatchWebPush(normalized);
   return normalized;
 }
 

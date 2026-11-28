@@ -8,6 +8,7 @@ import {
   requestMicrophonePermission,
   markPermissionsCompleted
 } from '../../lib/permissions';
+import { isIosDevice, isStandalonePwa } from '../../lib/webPushClient';
 
 export default function PermissionsModal({ isOpen, onClose }) {
   const [statuses, setStatuses] = useState({
@@ -334,6 +335,22 @@ export default function PermissionsModal({ isOpen, onClose }) {
             </div>
           </div>
         </div>
+
+        {/* iPhone Home Screen Note */}
+        {isIosDevice() && !isStandalonePwa() && (
+          <div style={{
+            padding: '10px 12px',
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            borderRadius: '10px',
+            fontSize: '11px',
+            color: '#1e40af',
+            lineHeight: 1.4
+          }}>
+            <strong>iPhone Tip:</strong> Tap Safari&apos;s <strong>Share</strong> button and choose{' '}
+            <strong>Add to Home Screen</strong>, then open ASPIRE from your Home Screen icon to enable push notifications (iOS 16.4+).
+          </div>
+        )}
 
         {/* Privacy Note */}
         <div style={{

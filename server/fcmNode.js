@@ -4,21 +4,9 @@ import {
   registerFcmDeviceInSupabase,
   pruneFcmTokensInSupabase
 } from './supabaseNode.js';
+import { doesRecipientMatchNotice } from './noticeTargeting.js';
 
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
-
-function normalizeCourse(raw) {
-  if (!raw || typeof raw !== 'string') return '';
-  const s = raw.trim().toLowerCase();
-  if (s.includes('jee')) return 'jee';
-  if (s.includes('neet')) return 'neet';
-  if (s.includes('mht') || s.includes('cet')) return 'mht-cet';
-  if (s.includes('9th') || s === '9' || s.includes('std 9') || s.includes('class 9')) return '9th';
-  if (s.includes('10th') || s === '10' || s.includes('std 10') || s.includes('class 10')) return '10th';
-  if (s.includes('11th') || s === '11' || s.includes('std 11') || s.includes('class 11')) return '11th';
-  if (s.includes('12th') || s === '12' || s.includes('std 12') || s.includes('class 12')) return '12th';
-  return s.replace(/[^a-z0-9]/g, '');
-}
 
 function parseServiceAccountJson(raw) {
   if (!raw || typeof raw !== 'string') return null;
@@ -136,69 +124,6 @@ export async function registerDeviceToken(payload = {}, env = process.env) {
   return await registerFcmDeviceInSupabase(entry, env);
 }
 
-function doesDeviceMatchNotice(device, notice) {
-  if (!device?.token || !notice) return false;
-  const role = String(device.role || '').toLowerCase();
-
-  // Admins do not get broadcast popups for admin posts
-  if (role === 'admin') return false;
-
-  if (Array.isArray(notice.targetRoles) && notice.targetRoles.length > 0) {
-    if (!notice.targetRoles.map(r => String(r).toLowerCase()).includes(role)) {
-      return false;
-    }
-  }
-
-  // Individual student/parent targeting
-  if (notice.targetStudentId !== undefined || notice.targetStudentEmail || notice.targetStudentName) {
-    const targetId = notice.targetStudentId !== undefined ? String(notice.targetStudentId) : '';
-    const targetEmail = String(notice.targetStudentEmail || '').trim().toLowerCase();
-    const targetName = String(notice.targetStudentName || '').trim().toLowerCase();
-
-    if (role === 'student') {
-      return Boolean(
-        (targetId && device.userId && targetId === device.userId) ||
-        (targetEmail && device.email && targetEmail === device.email) ||
-        (targetName && device.name && targetName === device.name.toLowerCase())
-      );
-    }
-
-    if (role === 'parent') {
-      const childId = device.linkedChild?.id || '';
-      const childEmail = device.linkedChild?.email || '';
-      const childName = String(device.linkedChild?.name || '').toLowerCase();
-      if (childId || childEmail || childName) {
-        return Boolean(
-          (targetId && childId && targetId === childId) ||
-          (targetEmail && childEmail && targetEmail === childEmail) ||
-          (targetName && childName && targetName === childName)
-        );
-      }
-    }
-
-    if (role === 'teacher') return false;
-  }
-
-  if (role === 'teacher') return true;
-
-  const targetCourses = notice.courses || notice.targetCourses;
-  if (!Array.isArray(targetCourses) || targetCourses.length === 0) return true;
-  if (targetCourses.some(c => {
-    const s = String(c).trim().toLowerCase();
-    return s === 'all' || s === 'all courses' || s === 'all batches';
-  })) {
-    return true;
-  }
-
-  const deviceCourse = role === 'parent'
-    ? (device.linkedChild?.course || device.course)
-    : device.course;
-  const normDeviceCourse = normalizeCourse(deviceCourse);
-  if (!normDeviceCourse) return false;
-
-  return targetCourses.some(c => normalizeCourse(String(c)) === normDeviceCourse);
-}
-
 export async function sendTargetedFcmNotifications(payload = {}, env = process.env) {
   const fcm = getFcmServerConfig(env);
   if (!fcm.configured) {
@@ -229,7 +154,7 @@ export async function sendTargetedFcmNotifications(payload = {}, env = process.e
   const invalidTokens = new Set();
 
   for (const notice of noticesList) {
-    const targets = devices.filter(device => doesDeviceMatchNotice(device, notice));
+    const targets = devices.filter(device => device?.token && doesRecipientMatchNotice(device, notice));
     for (const target of targets) {
       const title = String(notice.title || 'Aspire Learning Centre');
       const body = String(notice.message || 'You have a new update.');

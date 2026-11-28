@@ -51,6 +51,22 @@
   to = "/.netlify/functions/fcm-status"
   status = 200
 
+# Web Push (W3C / iOS PWA) endpoints
+[[redirects]]
+  from = "/api/webpush/register"
+  to = "/.netlify/functions/webpush-register"
+  status = 200
+
+[[redirects]]
+  from = "/api/webpush/send"
+  to = "/.netlify/functions/webpush-send"
+  status = 200
+
+[[redirects]]
+  from = "/api/webpush/status"
+  to = "/.netlify/functions/webpush-status"
+  status = 200
+
 # Supabase Database endpoints (users, institute records)
 [[redirects]]
   from = "/api/supabase/db"

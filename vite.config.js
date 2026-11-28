@@ -13,6 +13,11 @@ import {
   sendTargetedFcmNotifications
 } from './server/fcmNode.js';
 import {
+  getWebPushStatus,
+  registerWebPushSubscription,
+  sendTargetedWebPushNotifications
+} from './server/webPushNode.js';
+import {
   getSupabaseStatus,
   loadAppDatabaseSnapshot,
   saveAppDatabaseSnapshot,
@@ -124,6 +129,38 @@ function registerCloudinaryMiddlewares(middlewares, getEnv) {
       sendJson(res, 200, result);
     } catch (err) {
       sendJson(res, 500, { error: err?.message || 'Failed to send FCM push notification' });
+    }
+  });
+
+  middlewares.use('/api/webpush/status', async (req, res, next) => {
+    if (req.method !== 'GET') return next();
+    try {
+      const result = await getWebPushStatus(getEnv());
+      sendJson(res, 200, result);
+    } catch (err) {
+      sendJson(res, 500, { error: err?.message || 'Failed to check Web Push status' });
+    }
+  });
+
+  middlewares.use('/api/webpush/register', async (req, res, next) => {
+    if (req.method !== 'POST') return next();
+    try {
+      const body = await readJsonBody(req);
+      const result = await registerWebPushSubscription(body, getEnv());
+      sendJson(res, 200, result);
+    } catch (err) {
+      sendJson(res, 500, { error: err?.message || 'Failed to register Web Push subscription' });
+    }
+  });
+
+  middlewares.use('/api/webpush/send', async (req, res, next) => {
+    if (req.method !== 'POST') return next();
+    try {
+      const body = await readJsonBody(req);
+      const result = await sendTargetedWebPushNotifications(body, getEnv());
+      sendJson(res, 200, result);
+    } catch (err) {
+      sendJson(res, 500, { error: err?.message || 'Failed to send Web Push notification' });
     }
   });
 
