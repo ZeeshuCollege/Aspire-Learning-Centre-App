@@ -214,11 +214,11 @@ export default function AdminAttendanceModal({ isOpen, onClose }) {
           id: `att-admin-${selectedLectureForAttendance.id}-${s.id}-${attendanceDate}-${Date.now()}`,
           title: isAbsent ? `⚠️ Attendance Alert: ${s.name} Absent` : `✅ Attendance: ${s.name} Present`,
           message: isAbsent
-            ? `Parent Alert: ${s.name} was marked ABSENT for ${selectedLectureForAttendance.subject} (${selectedLectureForAttendance.time}) on ${attendanceDate}.`
+            ? `Attendance Alert: ${s.name} was marked ABSENT for ${selectedLectureForAttendance.subject} (${selectedLectureForAttendance.time}) on ${attendanceDate}.`
             : `${s.name} was marked Present for ${selectedLectureForAttendance.subject} (${selectedLectureForAttendance.time}) on ${attendanceDate}.`,
           category: 'Attendance',
           courses: s.course ? [s.course] : (selectedCourse ? [selectedCourse] : ['All Courses']),
-          targetRoles: ['student', 'parent'],
+          targetRoles: ['student'],
           targetStudentId: s.id,
           targetStudentName: s.name,
           targetStudentEmail: s.email,

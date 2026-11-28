@@ -307,11 +307,11 @@ export default function PersonalDetailsModal({ isOpen, onClose, user, onSaveUser
                 {formData.name || 'User Profile'}
               </h4>
               <span style={{ fontSize: '12px', color: 'var(--accent-500)', fontWeight: 600, display: 'block', marginTop: '2px' }}>
-                {isTeacher ? (formData.subject || 'Physics Faculty') : isParent ? `Parent of ${formData.linkedChildName}` : formData.course}
+                {isTeacher ? (formData.subject || 'Physics Faculty') : formData.course}
               </span>
               <span className="badge badge-success" style={{ marginTop: '6px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                 <ShieldCheck size={12} />
-                {isTeacher ? 'Verified Teacher' : isParent ? 'Verified Parent' : 'Verified Student'}
+                {isTeacher ? 'Verified Teacher' : 'Verified Student'}
               </span>
             </div>
           </div>
@@ -496,7 +496,7 @@ export default function PersonalDetailsModal({ isOpen, onClose, user, onSaveUser
               {/* Role-Specific Fields */}
               <div className="card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', background: 'var(--surface)' }}>
                 <h5 style={{ fontSize: '13px', fontWeight: 800, color: 'var(--brand-900)', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>
-                  {isTeacher ? 'Academic & Faculty Details' : isParent ? 'Child & Family Details' : 'Academic & Student Details'}
+                  {isTeacher ? 'Academic & Faculty Details' : 'Academic & Student Details'}
                 </h5>
 
                 {isTeacher ? (
@@ -536,39 +536,6 @@ export default function PersonalDetailsModal({ isOpen, onClose, user, onSaveUser
                         value={formData.employeeId}
                         className="input-field"
                         style={{ width: '100%', padding: '9px 12px', fontSize: '13px', borderRadius: '8px', border: '1px solid var(--border)', background: '#f1f5f9', color: '#64748b', cursor: 'not-allowed' }}
-                      />
-                    </div>
-                  </>
-                ) : isParent ? (
-                  <>
-                    {/* Linked Student Name - Locked */}
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                        <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                          Linked Student Name
-                        </label>
-                        <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                          <Lock size={10} /> Non-editable
-                        </span>
-                      </div>
-                      <input
-                        type="text"
-                        disabled
-                        value={formData.linkedChildName}
-                        className="input-field"
-                        style={{ width: '100%', padding: '9px 12px', fontSize: '13px', borderRadius: '8px', border: '1px solid var(--border)', background: '#f1f5f9', color: '#64748b', cursor: 'not-allowed' }}
-                      />
-                    </div>
-
-                    {/* Student's Class / Course */}
-                    <div>
-                      <MobileDropdown
-                        label="Student's Class / Course"
-                        title="Select Student's Enrolled Course"
-                        value={formData.linkedChildClass || 'JEE'}
-                        onChange={(val) => setFormData(prev => ({ ...prev, linkedChildClass: val }))}
-                        options={COURSE_OPTIONS}
-                        placeholder="Select Child Course"
                       />
                     </div>
                   </>

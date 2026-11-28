@@ -4,8 +4,7 @@ import { Bell } from 'lucide-react';
 const ROLE_LABELS = {
   student: 'Student',
   admin: 'Admin',
-  teacher: 'Teacher',
-  parent: 'Parent'
+  teacher: 'Teacher'
 };
 
 export default function Header({ currentRole, onOpenNotifications, unreadCount = 0 }) {

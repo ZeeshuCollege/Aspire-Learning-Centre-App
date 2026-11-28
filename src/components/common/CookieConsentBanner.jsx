@@ -99,7 +99,7 @@ export default function CookieConsentBanner({ onOpenLegalModal }) {
       </div>
 
       <p style={{ fontSize: '12px', color: '#475569', lineHeight: 1.5, margin: 0 }}>
-        ASPIRE Learning Centre uses essential local storage to keep your student/parent session active and manage academic notices. We do not use commercial ad trackers.
+        ASPIRE Learning Centre uses essential local storage to keep your student, teacher, or admin session active and manage academic notices. We do not use commercial ad trackers.
       </p>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '2px' }}>

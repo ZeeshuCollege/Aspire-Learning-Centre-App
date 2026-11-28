@@ -240,11 +240,11 @@ export default function AdminFeesModal({ isOpen, onClose }) {
     setIsEditing(false);
   };
 
-  // Button 1: Send Alert (notify student and parent)
+  // Button 1: Send Alert (notify student)
   const handleSendAlert = (student) => {
     if (!student) return;
     sendFeeNotificationAlert(student);
-    showToast(`🔔 Alert sent! Notification dispatched to ${student.name} and parent with full fee details.`);
+    showToast(`🔔 Alert sent! Notification dispatched to ${student.name} with full fee details.`);
   };
 
   // Button 2: Save Edited Fees (e.g. from 11k to 15k out of 20k)
@@ -1294,7 +1294,7 @@ export default function AdminFeesModal({ isOpen, onClose }) {
               >
                 <Bell size={16} />
                 <span>Send Alert</span>
-                <span style={{ fontSize: '11px', opacity: 0.85, fontWeight: 500 }}>(Student & Parent)</span>
+                <span style={{ fontSize: '11px', opacity: 0.85, fontWeight: 500 }}>(Student)</span>
               </button>
 
               <div style={{ display: 'flex', gap: '10px' }}>
