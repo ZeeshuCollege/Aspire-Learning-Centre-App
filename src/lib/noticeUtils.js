@@ -96,6 +96,50 @@ export function resolveParentChildInfo(user) {
 }
 
 /**
+ * Resolve the enrolled course/class for the currently active student user.
+ */
+export function getStudentCourse(user) {
+  let userCourse = user?.course || user?.enrolledCourse || '';
+  if (!userCourse && typeof localStorage !== 'undefined') {
+    try {
+      const savedProfile = JSON.parse(localStorage.getItem('aspire_student_profile') || '{}');
+      userCourse = savedProfile.course || savedProfile.enrolledCourse || '';
+    } catch {}
+  }
+  if (!userCourse && typeof localStorage !== 'undefined') {
+    userCourse = localStorage.getItem('aspire_user_course') || '';
+  }
+  return userCourse;
+}
+
+/**
+ * Return true when an academic item (study material, test, solution, timetable)
+ * applies to the student's enrolled class/course.
+ */
+export function doesItemMatchStudentCourse(itemCourse, user) {
+  const itemCourses = Array.isArray(itemCourse) ? itemCourse : [itemCourse];
+  const cleaned = itemCourses.map((c) => String(c || '').trim()).filter(Boolean);
+  if (cleaned.length === 0) return true;
+  if (cleaned.some((c) => {
+    const s = c.toLowerCase();
+    return s === 'all' || s === 'all courses' || s === 'all batches';
+  })) {
+    return true;
+  }
+
+  const studentCourse = getStudentCourse(user);
+  if (!studentCourse) return false;
+
+  const studentCourses = Array.isArray(studentCourse)
+    ? studentCourse
+    : String(studentCourse).split(',');
+  const normStudent = studentCourses.map(normalizeCourse).filter(Boolean);
+  if (normStudent.length === 0) return false;
+
+  return cleaned.some((c) => normStudent.includes(normalizeCourse(c)));
+}
+
+/**
  * Filter notices strictly based on role, personal targeting, and enrolled course.
  */
 export function isNoticeForUser(notice, user, role) {

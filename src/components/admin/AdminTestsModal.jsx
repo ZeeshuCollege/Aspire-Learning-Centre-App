@@ -32,7 +32,17 @@ export default function AdminTestsModal({ isOpen, onClose }) {
     return [];
   });
 
+  const didMountTestRef = React.useRef(false);
+  const skipNextTestSyncRef = React.useRef(false);
   useEffect(() => {
+    if (!didMountTestRef.current) {
+      didMountTestRef.current = true;
+      return;
+    }
+    if (skipNextTestSyncRef.current) {
+      skipNextTestSyncRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem('aspire_tests_list', JSON.stringify(tests));
       broadcastDataChange('tests', { count: tests.length });
@@ -44,7 +54,10 @@ export default function AdminTestsModal({ isOpen, onClose }) {
       const saved = localStorage.getItem('aspire_tests_list');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) setTests(parsed);
+        if (Array.isArray(parsed)) {
+          skipNextTestSyncRef.current = true;
+          setTests(parsed);
+        }
       }
     } catch (e) {}
   });

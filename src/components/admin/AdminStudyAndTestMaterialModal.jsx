@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   ArrowLeft, X, Plus, Search, BookOpen, FileText, FileCheck, 
   CheckCircle, Video, ExternalLink, Copy, Check, Trash2, 
@@ -75,7 +75,17 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
     return mockStudyMaterials || [];
   });
 
+  const didMountMatRef = useRef(false);
+  const skipNextMatSyncRef = useRef(false);
   useEffect(() => {
+    if (!didMountMatRef.current) {
+      didMountMatRef.current = true;
+      return;
+    }
+    if (skipNextMatSyncRef.current) {
+      skipNextMatSyncRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem('aspire_study_materials', JSON.stringify(studyMaterials));
       broadcastDataChange('materials', { count: studyMaterials.length });
@@ -94,32 +104,22 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
     return [];
   });
 
+  const didMountTestRef = useRef(false);
+  const skipNextTestSyncRef = useRef(false);
   useEffect(() => {
+    if (!didMountTestRef.current) {
+      didMountTestRef.current = true;
+      return;
+    }
+    if (skipNextTestSyncRef.current) {
+      skipNextTestSyncRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem('aspire_tests_list', JSON.stringify(questionPapers));
       broadcastDataChange('tests', { count: questionPapers.length });
     } catch (e) {}
   }, [questionPapers]);
-
-  useDataSync(['materials'], () => {
-    try {
-      const saved = localStorage.getItem('aspire_study_materials');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) setStudyMaterials(parsed);
-      }
-    } catch (e) {}
-  });
-
-  useDataSync(['tests'], () => {
-    try {
-      const saved = localStorage.getItem('aspire_tests_list');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) setQuestionPapers(parsed);
-      }
-    } catch (e) {}
-  });
 
   // ── 3. Solutions State (Synced with aspire_solutions_list) ──
   const [solutions, setSolutions] = useState(() => {
@@ -133,11 +133,56 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
     return INITIAL_SOLUTIONS;
   });
 
+  const didMountSolRef = useRef(false);
+  const skipNextSolSyncRef = useRef(false);
   useEffect(() => {
+    if (!didMountSolRef.current) {
+      didMountSolRef.current = true;
+      return;
+    }
+    if (skipNextSolSyncRef.current) {
+      skipNextSolSyncRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem('aspire_solutions_list', JSON.stringify(solutions));
+      broadcastDataChange('materials', { count: solutions.length, kind: 'solutions' });
     } catch (e) {}
   }, [solutions]);
+
+  useDataSync(['materials'], () => {
+    try {
+      const saved = localStorage.getItem('aspire_study_materials');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          skipNextMatSyncRef.current = true;
+          setStudyMaterials(parsed);
+        }
+      }
+      const savedSol = localStorage.getItem('aspire_solutions_list');
+      if (savedSol) {
+        const parsedSol = JSON.parse(savedSol);
+        if (Array.isArray(parsedSol)) {
+          skipNextSolSyncRef.current = true;
+          setSolutions(parsedSol);
+        }
+      }
+    } catch (e) {}
+  });
+
+  useDataSync(['tests'], () => {
+    try {
+      const saved = localStorage.getItem('aspire_tests_list');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          skipNextTestSyncRef.current = true;
+          setQuestionPapers(parsed);
+        }
+      }
+    } catch (e) {}
+  });
 
   // Filter & Search States
   const [searchTerm, setSearchTerm] = useState('');
@@ -1111,7 +1156,7 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
               <MobileDropdown
                 value={newCourse}
                 onChange={setNewCourse}
-                options={COURSE_OPTIONS}
+                options={['All Courses', ...COURSE_OPTIONS]}
                 title="Select Target Course"
                 placeholder="Select Course"
               />

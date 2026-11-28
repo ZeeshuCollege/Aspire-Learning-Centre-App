@@ -842,13 +842,13 @@ export default function App() {
     {
       id: 'tests',
       component: (
-        <TestsView onOpenTestPaper={handleOpenExternalDoc} />
+        <TestsView user={currentUser || mockUsers.student} onOpenTestPaper={handleOpenExternalDoc} />
       )
     },
     {
       id: 'materials',
       component: (
-        <StudyMaterial onOpenViewer={handleOpenExternalDoc} />
+        <StudyMaterial user={currentUser || mockUsers.student} onOpenViewer={handleOpenExternalDoc} />
       )
     },
     {

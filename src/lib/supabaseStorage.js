@@ -161,7 +161,15 @@ export async function loadDatabaseFromSupabase() {
   for (const [key, value] of Object.entries(payload.data)) {
     if (key === 'aspire_notices_list' || key === 'aspire_deleted_notices_v1') continue;
     const existing = localStorage.getItem(key);
-    const shouldWrite = existing === null || (cloudTs > localTs);
+    const isEmptyPlaceholder =
+      (key === 'aspire_study_materials' ||
+        key === 'aspire_tests_list' ||
+        key === 'aspire_solutions_list' ||
+        key === 'aspire_admin_timetable') &&
+      existing === '[]' &&
+      Array.isArray(value) &&
+      value.length > 0;
+    const shouldWrite = existing === null || isEmptyPlaceholder || (cloudTs > localTs);
     if (shouldWrite && value !== undefined) {
       try {
         localStorage.setItem(key, JSON.stringify(value));

@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { Calendar } from 'lucide-react';
 import MobileDropdown from '../common/MobileDropdown';
 import { useDataSync } from '../../lib/syncEvents';
+import { doesItemMatchStudentCourse } from '../../lib/noticeUtils';
 
-export default function TestsView({ onOpenTestPaper }) {
+export default function TestsView({ user, onOpenTestPaper }) {
   const [tab, setTab] = useState('upcoming');
 
   const [testsList, setTestsList] = useState(() => {
@@ -29,7 +30,9 @@ export default function TestsView({ onOpenTestPaper }) {
     } catch (e) {}
   });
 
-  const tests = testsList.filter(t => (t.status || 'Upcoming').toLowerCase() === tab);
+  const tests = testsList.filter(
+    (t) => doesItemMatchStudentCourse(t?.course, user) && (t.status || 'Upcoming').toLowerCase() === tab
+  );
 
   return (
     <div className="view-transition-enter" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '16px', paddingBottom: '90px' }}>

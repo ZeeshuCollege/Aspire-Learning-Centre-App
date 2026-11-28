@@ -62,7 +62,17 @@ export default function AdminStudyMaterialsModal({ isOpen, onClose }) {
     return [];
   });
 
+  const didMountMatRef = React.useRef(false);
+  const skipNextMatSyncRef = React.useRef(false);
   useEffect(() => {
+    if (!didMountMatRef.current) {
+      didMountMatRef.current = true;
+      return;
+    }
+    if (skipNextMatSyncRef.current) {
+      skipNextMatSyncRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem('aspire_study_materials', JSON.stringify(materials));
       broadcastDataChange('materials', { count: materials.length });
@@ -74,7 +84,10 @@ export default function AdminStudyMaterialsModal({ isOpen, onClose }) {
       const saved = localStorage.getItem('aspire_study_materials');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) setMaterials(parsed);
+        if (Array.isArray(parsed)) {
+          skipNextMatSyncRef.current = true;
+          setMaterials(parsed);
+        }
       }
     } catch (e) {}
   });
