@@ -282,3 +282,204 @@ export async function pruneFcmTokensInSupabase(invalidTokens = [], env = process
   const supabase = createSupabaseServerClient(env);
   await supabase.from('fcm_tokens').delete().in('token', invalidTokens);
 }
+
+/**
+ * Immediately register or update a single user in Supabase (public.app_users + app_state).
+ */
+export async function registerUserInSupabase(user = {}, env = process.env) {
+  const email = String(user?.email || '').trim().toLowerCase();
+  const password = String(user?.password || '').trim();
+  if (!email || !password) {
+    throw new Error('User email and password are required.');
+  }
+
+  let role = String(user?.role || 'student').trim().toLowerCase();
+  if (role === 'faculty') role = 'teacher';
+  if (!['student', 'teacher', 'parent', 'admin'].includes(role)) role = 'student';
+
+  const now = new Date().toISOString();
+  const id = String(user.id || `${role}-${Date.now()}`);
+  const meta = {
+    ...(user.batches ? { batches: user.batches } : {}),
+    ...(user.subjects ? { subjects: user.subjects } : {}),
+    ...(user.subject ? { subject: user.subject } : {}),
+    ...(user.linkedChild ? { linkedChild: user.linkedChild } : {}),
+    ...(user.linkedChildName ? { linkedChildName: user.linkedChildName } : {}),
+    ...(user.linkedChildRoll ? { linkedChildRoll: user.linkedChildRoll } : {}),
+    ...(user.linkedChildCourse ? { linkedChildCourse: user.linkedChildCourse } : {}),
+    ...(user.parentName ? { parentName: user.parentName } : {}),
+    ...(user.parentPhone ? { parentPhone: user.parentPhone } : {})
+  };
+
+  const supabase = createSupabaseServerClient(env);
+
+  const row = {
+    id,
+    email,
+    name: String(user.name || 'ASPIRE User').trim(),
+    role,
+    password,
+    course: user.course || null,
+    roll_number: user.rollNumber || user.roll || null,
+    phone: user.phone || null,
+    blood_group: user.bloodGroup || null,
+    avatar_url: user.avatar || null,
+    status: user.status || 'Active',
+    meta,
+    updated_at: now
+  };
+
+  const { error: userErr } = await supabase
+    .from('app_users')
+    .upsert(row, { onConflict: 'email' });
+
+  if (userErr) {
+    if (isMissingTableError(userErr)) {
+      return { registered: false, needsSetup: true, reason: 'Run supabase_setup.sql in Supabase SQL Editor first.' };
+    }
+    throw new Error(userErr.message || 'Failed to register user in Supabase.');
+  }
+
+  // Also merge into app_state creds & users map immediately so full-state hydration stays in sync
+  const { data: existingRows } = await supabase
+    .from('app_state')
+    .select('key, value')
+    .in('key', ['aspire_creds_v1', 'aspire_users_v1']);
+
+  const stateMap = {};
+  for (const r of (existingRows || [])) {
+    if (r?.key) stateMap[r.key] = r.value;
+  }
+
+  const creds = (stateMap.aspire_creds_v1 && typeof stateMap.aspire_creds_v1 === 'object') ? { ...stateMap.aspire_creds_v1 } : {};
+  const users = (stateMap.aspire_users_v1 && typeof stateMap.aspire_users_v1 === 'object') ? { ...stateMap.aspire_users_v1 } : {};
+
+  creds[email] = password;
+  users[email] = {
+    id,
+    name: row.name,
+    email,
+    password,
+    role,
+    avatar: row.avatar_url || '',
+    course: row.course || '',
+    rollNumber: row.roll_number || '',
+    phone: row.phone || '',
+    bloodGroup: row.blood_group || '',
+    status: row.status,
+    ...meta,
+    createdAt: user.createdAt || now
+  };
+
+  await supabase.from('app_state').upsert([
+    { key: 'aspire_creds_v1', value: creds, updated_at: now },
+    { key: 'aspire_users_v1', value: users, updated_at: now }
+  ], { onConflict: 'key' });
+
+  return { registered: true, id, email, role };
+}
+
+/**
+ * Authenticate a user against Supabase public.app_users and fallback app_state credential stores.
+ */
+export async function authenticateUserInSupabase(email, password, env = process.env) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPass = String(password || '').trim();
+  if (!cleanEmail || !cleanPass) {
+    return { authenticated: false };
+  }
+
+  const cfg = getSupabaseServerConfig(env);
+  if (!cfg.configured) {
+    return { authenticated: false, configured: false };
+  }
+
+  const supabase = createSupabaseServerClient(env);
+
+  // 1. Direct lookup in structured public.app_users table
+  const { data: userRow, error: userErr } = await supabase
+    .from('app_users')
+    .select('*')
+    .ilike('email', cleanEmail)
+    .maybeSingle();
+
+  if (userErr && !isMissingTableError(userErr)) {
+    throw new Error(userErr.message || 'Supabase auth lookup failed.');
+  }
+
+  if (userRow && String(userRow.password || '').trim() === cleanPass) {
+    const meta = (userRow.meta && typeof userRow.meta === 'object') ? userRow.meta : {};
+    return {
+      authenticated: true,
+      user: {
+        id: userRow.id,
+        name: userRow.name,
+        email: userRow.email,
+        role: userRow.role,
+        course: userRow.course || '',
+        rollNumber: userRow.roll_number || '',
+        phone: userRow.phone || '',
+        bloodGroup: userRow.blood_group || '',
+        avatar: userRow.avatar_url || '',
+        ...meta
+      }
+    };
+  }
+
+  // 2. Fallback check against app_state snapshots (in case user was synced via snapshot)
+  const { data: stateRows, error: stateErr } = await supabase
+    .from('app_state')
+    .select('key, value')
+    .in('key', ['aspire_creds_v1', 'aspire_users_v1', 'aspire_students_list', 'aspire_teachers_list', 'aspire_parents_list']);
+
+  if (stateErr) {
+    if (isMissingTableError(stateErr)) {
+      return { authenticated: false, needsSetup: true };
+    }
+    throw new Error(stateErr.message || 'Supabase state lookup failed.');
+  }
+
+  const map = {};
+  for (const r of (stateRows || [])) {
+    if (r?.key) map[r.key] = r.value;
+  }
+
+  const creds = (map.aspire_creds_v1 && typeof map.aspire_creds_v1 === 'object') ? map.aspire_creds_v1 : {};
+  const usersMap = (map.aspire_users_v1 && typeof map.aspire_users_v1 === 'object') ? map.aspire_users_v1 : {};
+
+  if (creds[cleanEmail] !== undefined && String(creds[cleanEmail]).trim() === cleanPass) {
+    const u = usersMap[cleanEmail];
+    if (u) {
+      return { authenticated: true, user: u };
+    }
+    return {
+      authenticated: true,
+      user: { id: `usr-${cleanEmail}`, email: cleanEmail, role: 'student', name: cleanEmail.split('@')[0] }
+    };
+  }
+
+  const listSources = [
+    { key: 'aspire_students_list', role: 'student' },
+    { key: 'aspire_teachers_list', role: 'teacher' },
+    { key: 'aspire_parents_list', role: 'parent' }
+  ];
+
+  for (const src of listSources) {
+    const arr = Array.isArray(map[src.key]) ? map[src.key] : [];
+    const found = arr.find(item =>
+      String(item?.email || '').trim().toLowerCase() === cleanEmail &&
+      String(item?.password || '').trim() === cleanPass
+    );
+    if (found) {
+      return {
+        authenticated: true,
+        user: {
+          ...found,
+          role: found.role || src.role
+        }
+      };
+    }
+  }
+
+  return { authenticated: false };
+}

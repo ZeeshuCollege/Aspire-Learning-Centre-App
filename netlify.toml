@@ -62,6 +62,16 @@
   to = "/.netlify/functions/supabase-status"
   status = 200
 
+[[redirects]]
+  from = "/api/supabase/register-user"
+  to = "/.netlify/functions/supabase-register-user"
+  status = 200
+
+[[redirects]]
+  from = "/api/supabase/login"
+  to = "/.netlify/functions/supabase-login"
+  status = 200
+
 # SPA Fallback - redirect all routing to index.html with HTTP 200
 [[redirects]]
   from = "/*"

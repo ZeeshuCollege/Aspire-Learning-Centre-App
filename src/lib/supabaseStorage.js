@@ -135,3 +135,35 @@ export function scheduleSupabaseDbSync(delayMs = 1500) {
     });
   }, delayMs);
 }
+
+/**
+ * Immediately register/update a user in Supabase at creation time.
+ */
+export async function registerUserOnServer(user) {
+  const res = await fetch(`${getSupabaseApiBase()}/register-user`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user })
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload?.error || `User registration sync failed (${res.status})`);
+  }
+  return payload;
+}
+
+/**
+ * Authenticate email + password against Supabase when logging in from any device.
+ */
+export async function authenticateUserOnServer(email, password) {
+  const res = await fetch(`${getSupabaseApiBase()}/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password })
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload?.error || `Login verification failed (${res.status})`);
+  }
+  return payload;
+}

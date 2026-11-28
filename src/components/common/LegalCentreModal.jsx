@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  X, Shield, FileText, DollarSign, Cookie, 
-  ExternalLink, Building2, 
+  X, Shield, FileText, Cookie, 
+  ExternalLink, 
   Bell, Lock, Award, Check
 } from 'lucide-react';
 import { 
@@ -18,7 +18,8 @@ export default function LegalCentreModal({ isOpen, onClose, initialTab = 'privac
 
   useEffect(() => {
     if (isOpen) {
-      setActiveTab(initialTab || 'privacy');
+      const sanitizedTab = initialTab && initialTab !== 'refund' && initialTab !== 'business' ? initialTab : 'privacy';
+      setActiveTab(sanitizedTab);
       setCookiePrefs(getCookiePreferences() || { essential: true, functional: true, analytics: false });
       setCommPrefs(getCommunicationPreferences());
       setCookieSaved(false);
@@ -55,11 +56,9 @@ export default function LegalCentreModal({ isOpen, onClose, initialTab = 'privac
   const navItems = [
     { id: 'privacy', label: 'Privacy Policy', icon: Shield },
     { id: 'terms', label: 'Terms of Service', icon: FileText },
-    { id: 'refund', label: 'Refund Policy', icon: DollarSign },
     { id: 'cookies', label: 'Cookie Preferences', icon: Cookie },
     { id: 'sdks', label: 'Third-Party SDKs', icon: Lock },
     { id: 'disclaimers', label: 'Academic Disclaimers', icon: Award },
-    { id: 'business', label: 'Institute Details', icon: Building2 },
     { id: 'communications', label: 'Communication Preferences', icon: Bell }
   ];
 
@@ -244,38 +243,6 @@ export default function LegalCentreModal({ isOpen, onClose, initialTab = 'privac
             </div>
           )}
 
-          {/* TAB 3: REFUND POLICY */}
-          {activeTab === 'refund' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h4 style={{ fontSize: '15px', fontWeight: 800, margin: 0, color: 'var(--brand-900, #0f172a)' }}>
-                  Tuition Fee & Refund Policy
-                </h4>
-                <a
-                  href="/refund-policy.html"
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ fontSize: '11.5px', color: 'var(--accent-600, #0284c7)', display: 'inline-flex', alignItems: 'center', gap: '4px', textDecoration: 'none', fontWeight: 700 }}
-                >
-                  Open Full Web Page <ExternalLink size={12} />
-                </a>
-              </div>
-              <div style={{ background: '#eff6ff', padding: '12px', borderRadius: '10px', borderLeft: '4px solid #0284c7', fontSize: '12.5px' }}>
-                <strong>No Hidden Fees:</strong> All declared tuition covers lectures, printed kit, examination evaluations, and digital platform access.
-              </div>
-              <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                <p style={{ margin: '0 0 8px 0', fontWeight: 700 }}>Refund Timeline Summary:</p>
-                <ul style={{ margin: 0, paddingLeft: '18px' }}>
-                  <li><strong>15+ days before batch starts:</strong> 100% Tuition Fee Refund (registration fee deducted).</li>
-                  <li><strong>1–14 days before batch starts:</strong> 85% Tuition Fee Refund.</li>
-                  <li><strong>First 14 days of batch:</strong> Pro-rata refund after deducting classes attended and study material kit cost.</li>
-                  <li><strong>After 30 days:</strong> Non-refundable as faculty allocation and classroom seat reservations are fixed.</li>
-                  <li><strong>Disbursement:</strong> Direct NEFT/Bank transfer to parent within 15–30 working days.</li>
-                </ul>
-              </div>
-            </div>
-          )}
-
           {/* TAB 4: COOKIE & STORAGE PREFERENCES */}
           {activeTab === 'cookies' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -406,37 +373,6 @@ export default function LegalCentreModal({ isOpen, onClose, initialTab = 'privac
                 <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#64748b' }}>
                   Syllabi and exam patterns follow official guidelines published by NTA (National Testing Agency), Maharashtra State Board of Secondary and Higher Secondary Education, and CBSE.
                 </p>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 7: INSTITUTE DETAILS & GRIEVANCE */}
-          {activeTab === 'business' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <h4 style={{ fontSize: '15px', fontWeight: 800, margin: 0, color: 'var(--brand-900, #0f172a)' }}>
-                Official Institute & Grievance Details
-              </h4>
-              <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div>
-                  <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Legal Entity Name</span>
-                  <div style={{ fontWeight: 800, fontSize: '14px', color: 'var(--brand-900)' }}>ASPIRE Learning Centre</div>
-                </div>
-                <div>
-                  <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Campus Address</span>
-                  <div style={{ fontSize: '13px', color: '#334155' }}>ASPIRE Learning Centre, Offline Campus, Navi Mumbai, Maharashtra, India</div>
-                </div>
-                <div>
-                  <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Official Email</span>
-                  <div><a href="mailto:aspirelearningcentre@outlook.com" style={{ color: 'var(--accent-600)', textDecoration: 'none', fontWeight: 700 }}>aspirelearningcentre@outlook.com</a></div>
-                </div>
-                <div>
-                  <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Helpline Phone</span>
-                  <div style={{ fontSize: '13px', color: '#334155' }}>+91 77385 78685 (10:00 AM – 6:00 PM IST)</div>
-                </div>
-                <div>
-                  <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Designated Grievance Redressal Officer</span>
-                  <div style={{ fontSize: '13px', color: '#334155' }}>Zeeshan Pinjari (Email: aspirelearningcentre@outlook.com)</div>
-                </div>
               </div>
             </div>
           )}

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { authenticateLocalUser, updateUserPassword } from '../../lib/userAuthStore';
+import { authenticateLocalUser, updateUserPassword, cacheAuthenticatedUserLocally } from '../../lib/userAuthStore';
+import { authenticateUserOnServer, loadDatabaseFromSupabase } from '../../lib/supabaseStorage';
 import { sendWhatsAppOtp, verifyWhatsAppOtp } from '../../lib/whatsappService';
 import { X, Mail, Lock, Eye, EyeOff, MessageSquare, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useSwipeDownDismiss } from '../../lib/systemNavigation';
@@ -97,19 +98,32 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
           subject: matchedAccount.subject || ''
         };
       } else {
-        // 2. Check locally stored institute users (students/teachers/parents added by Admin)
-        const localUser = authenticateLocalUser(cleanEmail, cleanPass);
-        if (localUser) {
+        // 2. Check locally stored institute users, then Supabase server auth for cross-device / newly added users
+        let resolvedUser = authenticateLocalUser(cleanEmail, cleanPass);
+        if (!resolvedUser) {
+          try {
+            const remote = await authenticateUserOnServer(cleanEmail, cleanPass);
+            if (remote?.authenticated && remote?.user) {
+              resolvedUser = remote.user;
+              cacheAuthenticatedUserLocally(resolvedUser, cleanPass);
+            }
+          } catch (remoteErr) {
+            console.warn('[LoginModal] Supabase login check fallback:', remoteErr?.message);
+          }
+        }
+        if (resolvedUser) {
           authUser = {
-            id: localUser.id,
-            email: localUser.email,
-            role: localUser.role,
-            name: localUser.name,
-            course: localUser.course,
-            rollNumber: localUser.rollNumber,
-            phone: localUser.phone || '',
-            bloodGroup: localUser.bloodGroup || ''
+            ...resolvedUser,
+            id: resolvedUser.id,
+            email: resolvedUser.email,
+            role: resolvedUser.role || 'student',
+            name: resolvedUser.name,
+            course: resolvedUser.course || '',
+            rollNumber: resolvedUser.rollNumber || resolvedUser.roll || '',
+            phone: resolvedUser.phone || '',
+            bloodGroup: resolvedUser.bloodGroup || ''
           };
+          loadDatabaseFromSupabase().catch(() => {});
         }
       }
 

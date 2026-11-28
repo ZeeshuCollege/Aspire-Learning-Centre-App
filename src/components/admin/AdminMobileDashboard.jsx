@@ -28,6 +28,7 @@ import MobileDropdown from '../common/MobileDropdown';
 import LegalCentreModal from '../common/LegalCentreModal';
 import { publishTargetedNotice, deleteStoredNotice, getStoredNotices } from '../../lib/notificationService';
 import { broadcastDataChange, useDataSync } from '../../lib/syncEvents';
+import { syncDatabaseToSupabase } from '../../lib/supabaseStorage';
 
 export default function AdminMobileDashboard({
   activeTab,
@@ -378,33 +379,41 @@ export default function AdminMobileDashboard({
       return saveStoredParents(updated);
     });
 
-    // Register parent credentials
+    // Register parent credentials immediately in local + Supabase
     if (newPar.email) {
       await addRegisteredUser({
+        id: parentId,
         name: newPar.name,
         email: parentEmailClean,
         password: parentPassClean,
         role: 'parent',
         phone: newPar.phone,
-        linkedChildName: childName
+        course: childCourse,
+        linkedChildName: childName,
+        linkedChildRoll: childRoll,
+        linkedChildCourse: childCourse
       });
     }
 
     // 2. Connect parent details to student in students state
     if (matchedStudent) {
-      setStudents(prev => prev.map(s => {
-        if (s.id === matchedStudent.id) {
-          return {
-            ...s,
-            parentName: newParentName.trim(),
-            parentPhone: newParentPhone.trim(),
-            parentEmail: newParentEmail.trim(),
-            parentId: parentId,
-            parentStatus: 'Linked'
-          };
-        }
-        return s;
-      }));
+      setStudents(prev => {
+        const updated = prev.map(s => {
+          if (s.id === matchedStudent.id) {
+            return {
+              ...s,
+              parentName: newParentName.trim(),
+              parentPhone: newParentPhone.trim(),
+              parentEmail: parentEmailClean,
+              parentId: parentId,
+              parentStatus: 'Linked'
+            };
+          }
+          return s;
+        });
+        saveStoredStudents(updated);
+        return updated;
+      });
     } else {
       const newStd = {
         id: studentId,
@@ -417,12 +426,18 @@ export default function AdminMobileDashboard({
         status: 'Active',
         parentName: newParentName.trim(),
         parentPhone: newParentPhone.trim(),
-        parentEmail: newParentEmail.trim(),
+        parentEmail: parentEmailClean,
         parentId: parentId,
         parentStatus: 'Linked'
       };
-      setStudents(prev => [newStd, ...prev]);
+      setStudents(prev => {
+        const updated = [newStd, ...prev];
+        saveStoredStudents(updated);
+        return updated;
+      });
     }
+
+    syncDatabaseToSupabase().catch(() => {});
 
     setNewParentName('');
     setNewParentPhone('');
@@ -688,23 +703,34 @@ export default function AdminMobileDashboard({
     setIsSubmittingUser(true);
 
     try {
-      const res = await addRegisteredUser({
+      const rollNo = newUserChildRoll || (newUserRole === 'student' ? (students.length + 101).toString() : '');
+      const createdId = newUserRole === 'student'
+        ? `s-${Date.now()}`
+        : newUserRole === 'teacher'
+          ? `t-${Date.now()}`
+          : newUserRole === 'parent'
+            ? `par-${Date.now()}`
+            : `adm-${Date.now()}`;
+
+      await addRegisteredUser({
+        id: createdId,
         name: cleanName,
         email: cleanEmail,
         password: cleanPassword,
         role: newUserRole,
         phone: cleanPhone,
-        course: newUserCourse,
+        course: newUserRole === 'parent' ? (newUserCourse || 'JEE') : newUserCourse,
         batches: newUserBatches,
         subjects: newUserSubjects,
         linkedChildName: newUserChildName,
-        rollNumber: newUserChildRoll || (newUserRole === 'student' ? (students.length + 101).toString() : '')
+        linkedChildRoll: newUserChildRoll,
+        linkedChildCourse: newUserRole === 'parent' ? (newUserCourse || 'JEE') : '',
+        rollNumber: newUserRole === 'student' ? `ASPIRE-2025-${rollNo}` : rollNo
       });
 
       if (newUserRole === 'student') {
-        const rollNo = (students.length + 101).toString();
         const newStd = {
-          id: res?.id || `s-${Date.now()}`,
+          id: createdId,
           name: cleanName,
           email: cleanEmail,
           password: cleanPassword,
@@ -736,7 +762,7 @@ export default function AdminMobileDashboard({
         });
       } else if (newUserRole === 'teacher') {
         const newT = {
-          id: res?.id || `t-${Date.now()}`,
+          id: createdId,
           name: cleanName,
           email: cleanEmail,
           password: cleanPassword,
@@ -752,7 +778,7 @@ export default function AdminMobileDashboard({
         });
       } else if (newUserRole === 'parent') {
         const newPar = {
-          id: res?.id || `par-${Date.now()}`,
+          id: createdId,
           name: cleanName,
           phone: cleanPhone || '9876543210',
           email: cleanEmail,
@@ -770,7 +796,9 @@ export default function AdminMobileDashboard({
         });
       }
 
-      setExportFeedback(`✓ User "${cleanName}" (${newUserRole.toUpperCase()}) saved locally!`);
+      await syncDatabaseToSupabase().catch(() => {});
+
+      setExportFeedback(`✓ User "${cleanName}" (${newUserRole.toUpperCase()}) registered!`);
       setTimeout(() => setExportFeedback(''), 4500);
 
       setNewUserName('');
@@ -815,6 +843,7 @@ export default function AdminMobileDashboard({
     });
 
     await addRegisteredUser({
+      id: newT.id,
       name: cleanName,
       email: cleanEmail,
       password: cleanPassword,
@@ -822,6 +851,7 @@ export default function AdminMobileDashboard({
       batches: newFacultyBatches,
       subjects: newFacultySubjects
     });
+    await syncDatabaseToSupabase().catch(() => {});
 
     setNewFacultyName('');
     setNewFacultyEmail('');
@@ -861,8 +891,9 @@ export default function AdminMobileDashboard({
     setStudents(updated);
     saveStoredStudents(updated);
 
-    // Save credentials so student can log in immediately
+    // Save credentials so student can log in immediately on any device
     await addRegisteredUser({
+      id: newStd.id,
       name: trimmedName,
       email: trimmedEmail,
       password: trimmedPass,
@@ -886,6 +917,8 @@ export default function AdminMobileDashboard({
       paidFee: actualPaid,
       remarks: 'Student Enrollment'
     });
+
+    await syncDatabaseToSupabase().catch(() => {});
 
     setNewStudentName('');
     setNewStudentEmail('');
@@ -1759,7 +1792,7 @@ export default function AdminMobileDashboard({
               Institute Compliance & Legal Centre
             </h4>
             <p style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '12px' }}>
-              India DPDP Act 2023, Terms of Service, Fee Refund guidelines, and Data Safety documentation.
+              India DPDP Act 2023, Terms of Service, and Data Safety documentation.
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <button
@@ -1784,30 +1817,6 @@ export default function AdminMobileDashboard({
                 style={{ width: '100%', fontSize: '12px', padding: '9px 12px', justifyContent: 'space-between' }}
               >
                 <span>Terms of Service</span>
-                <ChevronRight size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminLegalTab('refund');
-                  setShowAdminLegalModal(true);
-                }}
-                className="btn-secondary"
-                style={{ width: '100%', fontSize: '12px', padding: '9px 12px', justifyContent: 'space-between' }}
-              >
-                <span>Fee Inclusions & Refund Policy</span>
-                <ChevronRight size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminLegalTab('business');
-                  setShowAdminLegalModal(true);
-                }}
-                className="btn-secondary"
-                style={{ width: '100%', fontSize: '12px', padding: '9px 12px', justifyContent: 'space-between' }}
-              >
-                <span>Campus Business & Grievance Details</span>
                 <ChevronRight size={14} />
               </button>
             </div>

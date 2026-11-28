@@ -15,7 +15,9 @@ import {
 import {
   getSupabaseStatus,
   loadAppDatabaseSnapshot,
-  saveAppDatabaseSnapshot
+  saveAppDatabaseSnapshot,
+  registerUserInSupabase,
+  authenticateUserInSupabase
 } from './server/supabaseNode.js';
 
 function readJsonBody(req) {
@@ -149,6 +151,28 @@ function registerCloudinaryMiddlewares(middlewares, getEnv) {
       return next();
     } catch (err) {
       sendJson(res, 500, { error: err?.message || 'Supabase database sync failed' });
+    }
+  });
+
+  middlewares.use('/api/supabase/register-user', async (req, res, next) => {
+    if (req.method !== 'POST') return next();
+    try {
+      const body = await readJsonBody(req);
+      const result = await registerUserInSupabase(body?.user ?? body, getEnv());
+      sendJson(res, 200, result);
+    } catch (err) {
+      sendJson(res, 500, { error: err?.message || 'Failed to register user in Supabase' });
+    }
+  });
+
+  middlewares.use('/api/supabase/login', async (req, res, next) => {
+    if (req.method !== 'POST') return next();
+    try {
+      const body = await readJsonBody(req);
+      const result = await authenticateUserInSupabase(body?.email, body?.password, getEnv());
+      sendJson(res, 200, result);
+    } catch (err) {
+      sendJson(res, 500, { error: err?.message || 'Supabase login verification failed' });
     }
   });
 }

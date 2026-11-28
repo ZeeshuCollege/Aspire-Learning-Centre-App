@@ -240,14 +240,6 @@ export default function OpeningScreen({ isLoggedIn, onOpenLogin, onProceed, onOp
             <span>•</span>
             <button
               type="button"
-              onClick={(e) => { e.stopPropagation(); onOpenLegal ? onOpenLegal('refund') : window.open('/refund-policy.html', '_blank'); }}
-              style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: '2px', textDecoration: 'underline', fontSize: '11px' }}
-            >
-              Refunds
-            </button>
-            <span>•</span>
-            <button
-              type="button"
               onClick={(e) => { e.stopPropagation(); onOpenLegal ? onOpenLegal('cookies') : window.open('/cookie-policy.html', '_blank'); }}
               style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: '2px', textDecoration: 'underline', fontSize: '11px' }}
             >

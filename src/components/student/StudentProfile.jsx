@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, Lock, HelpCircle, LogOut, ChevronRight, ShieldCheck, FileText, Trash2, Camera, DollarSign, Bell } from 'lucide-react';
+import { User, Lock, HelpCircle, LogOut, ChevronRight, ShieldCheck, FileText, Trash2, Camera, Bell } from 'lucide-react';
 import PersonalDetailsModal from './PersonalDetailsModal';
 import ManagePasswordModal from './ManagePasswordModal';
 import ChangeAvatarModal from '../common/ChangeAvatarModal';
@@ -83,7 +83,6 @@ export default function StudentProfile({ user, onLogout, onUpdateAvatar, onUpdat
     { icon: Lock, label: 'Manage Password', badge: null },
     { icon: ShieldCheck, label: 'Device Permissions', badge: 'Active' },
     { icon: FileText, label: 'Legal & Compliance Centre', badge: 'DPDP / ToS' },
-    { icon: DollarSign, label: 'Fee Inclusions & Refund Policy', badge: null },
     { icon: Bell, label: 'Communication Preferences', badge: null },
     { icon: Trash2, label: 'Delete Account & Data', badge: null, isDanger: true },
     { icon: HelpCircle, label: 'Help & Support', badge: null }
@@ -172,9 +171,6 @@ export default function StudentProfile({ user, onLogout, onUpdateAvatar, onUpdat
                   onOpenPermissions();
                 } else if (item.label === 'Legal & Compliance Centre') {
                   setLegalInitialTab('privacy');
-                  setIsLegalOpen(true);
-                } else if (item.label === 'Fee Inclusions & Refund Policy') {
-                  setLegalInitialTab('refund');
                   setIsLegalOpen(true);
                 } else if (item.label === 'Communication Preferences') {
                   setLegalInitialTab('communications');

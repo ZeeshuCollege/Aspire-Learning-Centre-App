@@ -737,13 +737,14 @@ export default function App() {
 
     let matched = {
       ...base,
+      ...userAuth,
       id: userAuth.id || base.id,
       name: userAuth.name || base.name,
       email: userAuth.email || base.email,
       phone: userAuth.phone !== undefined ? userAuth.phone : '',
       bloodGroup: userAuth.bloodGroup !== undefined ? userAuth.bloodGroup : '',
       role: userAuth.role || 'student',
-      course: userAuth.course || base.course || 'JEE',
+      course: userAuth.course || (userAuth.role === 'student' ? base.course : ''),
       rollNumber: userAuth.rollNumber || base.rollNumber,
       avatar: userAvatar
     };
@@ -781,22 +782,6 @@ export default function App() {
     setActiveTab('home');
     setTabHistory(['home']);
     tabHistoryRef.current = ['home'];
-  };
-
-  const handleSwitchRole = (newRole) => {
-    if (!newRole || newRole === currentRole) return;
-    const nextUser = getUserForRole(newRole);
-    setCurrentRole(newRole);
-    setCurrentUser(nextUser);
-    setActiveTab('home');
-    setTabHistory(['home']);
-    tabHistoryRef.current = ['home'];
-    try {
-      localStorage.setItem('aspire_user_role', newRole);
-      if (nextUser?.course) {
-        localStorage.setItem('aspire_user_course', nextUser.course);
-      }
-    } catch (e) {}
   };
 
   const handleOpenExternalDoc = (item) => {
@@ -942,7 +927,6 @@ export default function App() {
       {/* Universal Header */}
       <Header
         currentRole={currentRole}
-        onRoleChange={handleSwitchRole}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
         unreadCount={unreadNoticesCount}
       />

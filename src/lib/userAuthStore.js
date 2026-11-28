@@ -5,6 +5,7 @@
 
 import { DEFAULT_GREY_AVATAR } from './mockData';
 import { broadcastDataChange } from './syncEvents';
+import { registerUserOnServer } from './supabaseStorage';
 
 const CREDS_KEY = 'aspire_creds_v1';        // email -> password map
 const USERS_KEY = 'aspire_users_v1';        // email -> full user object
@@ -164,10 +165,32 @@ export const addRegisteredUser = async (user) => {
   saveUserMap(users);
 
   try {
+    await registerUserOnServer(record);
+  } catch (err) {
+    console.warn('[AuthStore] Immediate server registration deferred:', err?.message);
+  }
+
+  try {
     broadcastDataChange(record.role || 'students', { user: record });
   } catch {}
 
   return record;
+};
+
+/**
+ * Cache an authenticated remote user into localStorage credentials & user directory.
+ */
+export const cacheAuthenticatedUserLocally = (userObj, rawPassword) => {
+  const cleanEmail = String(userObj?.email || '').trim().toLowerCase();
+  if (!cleanEmail) return;
+  if (rawPassword) {
+    const creds = getCredMap();
+    creds[cleanEmail] = String(rawPassword).trim();
+    saveCredMap(creds);
+  }
+  const users = getUserMap();
+  users[cleanEmail] = { ...userObj, email: cleanEmail };
+  saveUserMap(users);
 };
 
 /**
