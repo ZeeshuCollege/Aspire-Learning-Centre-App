@@ -7,6 +7,7 @@ import { dispatchWebPush } from './webPushClient';
 const NativeAppPermissions = registerPlugin('AppPermissions');
 const NOTICES_STORAGE_KEY = 'aspire_notices_list';
 const DELETED_NOTICES_KEY = 'aspire_deleted_notices_v1';
+const READ_NOTICES_KEY = 'aspire_read_notices_v1';
 
 // BroadcastChannel for instant same-browser cross-tab synchronization
 let noticesBroadcastChannel = null;
@@ -123,6 +124,36 @@ export function getDeletedNoticeIds() {
   }
 }
 
+export function getReadNoticeIds() {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(READ_NOTICES_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Mark one or more notice IDs as read persistently (both read-set and stored list).
+ */
+export function markNoticesRead(ids = []) {
+  if (typeof localStorage === 'undefined') return [];
+  const targetIds = new Set((Array.isArray(ids) ? ids : [ids]).filter(Boolean));
+  if (targetIds.size === 0) return getStoredNotices();
+
+  try {
+    const mergedRead = Array.from(new Set([...getReadNoticeIds(), ...targetIds])).slice(-200);
+    localStorage.setItem(READ_NOTICES_KEY, JSON.stringify(mergedRead));
+  } catch {}
+
+  const updated = getStoredNotices().map(n =>
+    targetIds.has(n.id) ? { ...n, read: true } : n
+  );
+  saveStoredNotices(updated);
+  return updated;
+}
+
 /**
  * Read persisted notices from localStorage cleanly (excluding legacy mock IDs and deleted IDs).
  */
@@ -134,12 +165,20 @@ export function getStoredNotices() {
     const parsed = JSON.parse(saved);
     if (!Array.isArray(parsed)) return [];
     const deletedIds = new Set(getDeletedNoticeIds());
-    return parsed
-      .filter(n => n && n.id && !String(n.id).startsWith('n-') && !deletedIds.has(n.id))
-      .map(n => ({
-        ...n,
-        courses: n.courses || n.targetCourses || ['All Courses']
-      }));
+    const readIds = new Set(getReadNoticeIds());
+    const byId = new Map();
+    for (const n of parsed) {
+      if (!n || !n.id || String(n.id).startsWith('n-') || deletedIds.has(n.id)) continue;
+      if (!byId.has(n.id)) {
+        byId.set(n.id, {
+          ...n,
+          read: Boolean(n.read || readIds.has(n.id)),
+          courses: n.courses || n.targetCourses || ['All Courses']
+        });
+      }
+    }
+    return Array.from(byId.values())
+      .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
   } catch {
     return [];
   }

@@ -7,89 +7,51 @@ import MobileDropdown from '../common/MobileDropdown';
 import { getStudentTodayAttendance } from '../../lib/attendanceService';
 import { useDataSync } from '../../lib/syncEvents';
 
-export const mock30Lectures = [
-  { id: 1, number: 1, subject: 'Physics', topic: 'Vectors & Kinematics', date: '01 Mar 2025', time: '10:00 AM', faculty: 'Physics Faculty', status: 'Present' },
-  { id: 2, number: 2, subject: 'Chemistry', topic: 'Chemical Bonding & Structure', date: '03 Mar 2025', time: '11:30 AM', faculty: 'Chemistry Faculty', status: 'Present' },
-  { id: 3, number: 3, subject: 'Mathematics', topic: 'Matrices & Determinants', date: '05 Mar 2025', time: '10:00 AM', faculty: 'Mathematics Faculty', status: 'Present' },
-  { id: 4, number: 4, subject: 'Physics', topic: "Newton's Laws of Motion I", date: '07 Mar 2025', time: '10:00 AM', faculty: 'Physics Faculty', status: 'Present' },
-  { id: 5, number: 5, subject: 'Chemistry', topic: 'Thermodynamics & Enthalpy', date: '08 Mar 2025', time: '11:30 AM', faculty: 'Chemistry Faculty', status: 'Present' },
-  { id: 6, number: 6, subject: 'Mathematics', topic: 'Calculus: Limits & Continuity', date: '10 Mar 2025', time: '10:00 AM', faculty: 'Mathematics Faculty', status: 'Present' },
-  { id: 7, number: 7, subject: 'Physics', topic: 'Friction & Circular Motion', date: '12 Mar 2025', time: '10:00 AM', faculty: 'Physics Faculty', status: 'Present' },
-  { id: 8, number: 8, subject: 'Chemistry', topic: 'Equilibrium & Le Chatelier', date: '14 Mar 2025', time: '11:30 AM', faculty: 'Chemistry Faculty', status: 'Present' },
-  { id: 9, number: 9, subject: 'Physics', topic: 'Work, Energy & Power', date: '15 Mar 2025', time: '10:00 AM', faculty: 'Physics Faculty', status: 'Absent' },
-  { id: 10, number: 10, subject: 'Mathematics', topic: 'Differentiability & Derivatives', date: '17 Mar 2025', time: '10:00 AM', faculty: 'Mathematics Faculty', status: 'Present' },
-  { id: 11, number: 11, subject: 'Physics', topic: 'Centre of Mass & Momentum', date: '19 Mar 2025', time: '10:00 AM', faculty: 'Physics Faculty', status: 'Present' },
-  { id: 12, number: 12, subject: 'Chemistry', topic: 'Electrochemistry & Redox', date: '21 Mar 2025', time: '11:30 AM', faculty: 'Chemistry Faculty', status: 'Present' },
-  { id: 13, number: 13, subject: 'Mathematics', topic: 'Applications of Derivatives', date: '22 Mar 2025', time: '10:00 AM', faculty: 'Mathematics Faculty', status: 'Present' },
-  { id: 14, number: 14, subject: 'Physics', topic: 'Rotational Dynamics I', date: '24 Mar 2025', time: '10:00 AM', faculty: 'Physics Faculty', status: 'Present' },
-  { id: 15, number: 15, subject: 'Chemistry', topic: 'Solutions & Colligative Properties', date: '26 Mar 2025', time: '11:30 AM', faculty: 'Chemistry Faculty', status: 'Present' },
-  { id: 16, number: 16, subject: 'Mathematics', topic: 'Indefinite Integration Basics', date: '28 Mar 2025', time: '10:00 AM', faculty: 'Mathematics Faculty', status: 'Present' },
-  { id: 17, number: 17, subject: 'Physics', topic: 'Moment of Inertia Theorems', date: '29 Mar 2025', time: '10:00 AM', faculty: 'Physics Faculty', status: 'Present' },
-  { id: 18, number: 18, subject: 'Chemistry', topic: 'Chemical Kinetics & Rate Laws', date: '31 Mar 2025', time: '11:30 AM', faculty: 'Chemistry Faculty', status: 'Absent' },
-  { id: 19, number: 19, subject: 'Mathematics', topic: 'Integration by Parts & Substitution', date: '02 Apr 2025', time: '10:00 AM', faculty: 'Mathematics Faculty', status: 'Present' },
-  { id: 20, number: 20, subject: 'Physics', topic: 'Gravitation & Planetary Motion', date: '04 Apr 2025', time: '10:00 AM', faculty: 'Physics Faculty', status: 'Present' },
-  { id: 21, number: 21, subject: 'Chemistry', topic: 'Organic Chemistry: Hydrocarbons', date: '05 Apr 2025', time: '11:30 AM', faculty: 'Chemistry Faculty', status: 'Present' },
-  { id: 22, number: 22, subject: 'Mathematics', topic: 'Definite Integrals & Properties', date: '07 Apr 2025', time: '10:00 AM', faculty: 'Mathematics Faculty', status: 'Present' },
-  { id: 23, number: 23, subject: 'Physics', topic: 'Mechanical Properties of Solids', date: '09 Apr 2025', time: '10:00 AM', faculty: 'Physics Faculty', status: 'Present' },
-  { id: 24, number: 24, subject: 'Chemistry', topic: 'Alkyl Halides & Nucleophiles', date: '11 Apr 2025', time: '11:30 AM', faculty: 'Chemistry Faculty', status: 'Present' },
-  { id: 25, number: 25, subject: 'Mathematics', topic: 'Differential Equations', date: '12 Apr 2025', time: '10:00 AM', faculty: 'Mathematics Faculty', status: 'Absent' },
-  { id: 26, number: 26, subject: 'Physics', topic: 'Fluid Mechanics & Bernoulli', date: '14 Apr 2025', time: '10:00 AM', faculty: 'Physics Faculty', status: 'Present' },
-  { id: 27, number: 27, subject: 'Chemistry', topic: 'Alcohols, Phenols & Ethers', date: '15 Apr 2025', time: '11:30 AM', faculty: 'Chemistry Faculty', status: 'Present' },
-  { id: 28, number: 28, subject: 'Mathematics', topic: 'Vectors & 3D Geometry', date: '16 Apr 2025', time: '10:00 AM', faculty: 'Mathematics Faculty', status: 'Present' },
-  { id: 29, number: 29, subject: 'Physics', topic: 'Simple Harmonic Motion (SHM)', date: '17 Apr 2025', time: '10:00 AM', faculty: 'Physics Faculty', status: 'Present' },
-  { id: 30, number: 30, subject: 'Chemistry', topic: 'Aldehydes, Ketones & Acids', date: '18 Apr 2025', time: '11:30 AM', faculty: 'Chemistry Faculty', status: 'Present' }
-];
+export const mock30Lectures = [];
+
+function loadStoredLectures() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('aspire_attendance_records_v1') || '[]');
+    if (Array.isArray(raw) && raw.length > 0) {
+      return raw.map((r, idx) => ({
+        id: r.id || idx + 1,
+        number: idx + 1,
+        subject: r.subject || 'Lecture',
+        topic: r.batch_name || r.subject || 'Class Lecture',
+        date: r.date || 'Recent',
+        time: r.time || '—',
+        faculty: r.teacher_name || 'Department Faculty',
+        status: r.status || 'Present'
+      }));
+    }
+  } catch {}
+  return [];
+}
 
 export default function AttendanceCalendar() {
   const [filter, setFilter] = useState('all'); // 'all' | 'present' | 'absent'
-  const [allLectures, setAllLectures] = useState(mock30Lectures);
-  const [selectedLecture, setSelectedLecture] = useState(mock30Lectures[29]);
+  const [allLectures, setAllLectures] = useState(loadStoredLectures);
+  const [selectedLecture, setSelectedLecture] = useState(() => loadStoredLectures()[0] || null);
 
-  // Sync today's attendance if marked by teacher
   useEffect(() => {
-    const checkTodayRecord = () => {
-      const todayRecord = getStudentTodayAttendance('1');
-      if (todayRecord) {
-        const todayItem = {
-          id: 999,
-          number: 31,
-          subject: todayRecord.subject || 'Physics',
-          topic: "Today's Lecture (Live)",
-          date: 'Today',
-          time: todayRecord.time || '10:00 AM',
-          faculty: todayRecord.teacher_name || 'Department Faculty',
-          status: todayRecord.status
-        };
-        setAllLectures(prev => {
-          const withoutToday = prev.filter(l => l.id !== 999);
-          return [...withoutToday, todayItem];
-        });
-        setSelectedLecture(todayItem);
-      }
+    const refresh = () => {
+      const next = loadStoredLectures();
+      setAllLectures(next);
+      setSelectedLecture((prev) => prev && next.some((l) => l.id === prev.id) ? prev : (next[0] || null));
     };
-
-    checkTodayRecord();
+    refresh();
+    window.addEventListener('aspire:attendance-updated', refresh);
+    window.addEventListener('aspire:cloud-notices-synced', refresh);
+    return () => {
+      window.removeEventListener('aspire:attendance-updated', refresh);
+      window.removeEventListener('aspire:cloud-notices-synced', refresh);
+    };
   }, []);
 
   useDataSync(['attendance'], () => {
-    const todayRecord = getStudentTodayAttendance('1');
-    if (todayRecord) {
-      const todayItem = {
-        id: 999,
-        number: 31,
-        subject: todayRecord.subject || 'Physics',
-        topic: "Today's Lecture (Live)",
-        date: 'Today',
-        time: todayRecord.time || '10:00 AM',
-        faculty: todayRecord.teacher_name || 'Department Faculty',
-        status: todayRecord.status
-      };
-      setAllLectures(prev => {
-        const withoutToday = prev.filter(l => l.id !== 999);
-        return [...withoutToday, todayItem];
-      });
-      setSelectedLecture(todayItem);
-    }
+    const next = loadStoredLectures();
+    setAllLectures(next);
+    setSelectedLecture((prev) => prev && next.some((l) => l.id === prev.id) ? prev : (next[0] || null));
   });
 
   const presentCount = allLectures.filter(l => l.status === 'Present').length;
@@ -110,7 +72,7 @@ export default function AttendanceCalendar() {
           Attendance History
         </h3>
         <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>
-          Lecture-wise attendance breakdown for the past 30 lectures
+          Lecture-wise attendance breakdown ({allLectures.length} recorded lectures)
         </p>
       </div>
 
@@ -118,13 +80,13 @@ export default function AttendanceCalendar() {
       <div className="card" style={{ padding: '16px', background: 'var(--surface)', borderRadius: '16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
           <div>
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Past 30 Lectures</span>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Recorded Lectures</span>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginTop: '2px' }}>
               <span style={{ fontSize: '24px', fontWeight: 900, color: 'var(--brand-900)', fontFamily: 'JetBrains Mono, monospace' }}>
                 {attendanceRate}%
               </span>
               <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                ({presentCount} / {mock30Lectures.length} Attended)
+                ({presentCount} / {allLectures.length} Attended)
               </span>
             </div>
           </div>
@@ -182,7 +144,7 @@ export default function AttendanceCalendar() {
         <MobileDropdown
           title="Filter Lectures by Attendance"
           options={[
-            { value: 'all', label: `All Lectures (${mock30Lectures.length})` },
+            { value: 'all', label: `All Lectures (${allLectures.length})` },
             { value: 'present', label: `Present (${presentCount})` },
             { value: 'absent', label: `Absent (${absentCount})` }
           ]}
@@ -196,14 +158,19 @@ export default function AttendanceCalendar() {
       <div className="card" style={{ padding: '16px', background: 'var(--surface)', borderRadius: '16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
           <h4 style={{ fontSize: '14px', fontWeight: 800, color: 'var(--brand-900)', margin: 0 }}>
-            Lecture Matrix (30 Lectures)
+            Lecture Matrix ({allLectures.length} Lectures)
           </h4>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
             Tap any block to inspect
           </span>
         </div>
 
-        {/* 6-Column Responsive Blocks Grid (5 rows of 6 blocks = 30 blocks) */}
+        {/* 6-Column Responsive Blocks Grid */}
+        {displayedLectures.length === 0 ? (
+          <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12px' }}>
+            No attendance reports recorded yet.
+          </div>
+        ) : (
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(6, 1fr)',
@@ -280,6 +247,7 @@ export default function AttendanceCalendar() {
             );
           })}
         </div>
+        )}
 
         {/* Legend */}
         <div style={{

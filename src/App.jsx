@@ -18,7 +18,7 @@ import {
   sendSystemNotification,
   subscribeToNoticeBroadcasts,
   getStoredNotices,
-  saveStoredNotices,
+  markNoticesRead,
   publishTargetedNotice,
   publishTargetedNoticesBatch
 } from './lib/notificationService';
@@ -35,6 +35,8 @@ import StudentHome from './components/student/StudentHome';
 import Timetable from './components/student/Timetable';
 import StudyMaterial from './components/student/StudyMaterial';
 import TestsView from './components/student/TestsView';
+import StudentFees from './components/student/StudentFees';
+import StudentPerformance from './components/student/StudentPerformance';
 import StudentProfile from './components/student/StudentProfile';
 
 // Teacher Views
@@ -154,7 +156,7 @@ export default function App() {
       const notifData = e?.detail?.data;
       if (notifData && (notifData.category || notifData.noticeId)) {
         if (notifData.noticeId) {
-          setNotices(prev => prev.map(n => n.id === notifData.noticeId ? ({ ...n, read: true }) : n));
+          setNotices(markNoticesRead([notifData.noticeId]));
         }
         loadDatabaseFromSupabase().catch(() => {});
         if (typeof navigateToNoticeRef.current === 'function') {
@@ -205,13 +207,12 @@ export default function App() {
   }, []);
   const [notices, setNotices] = useState(() => getStoredNotices());
 
-  useEffect(() => {
-    saveStoredNotices(notices);
-  }, [notices]);
+  const syncNoticesFromStorage = () => {
+    const next = getStoredNotices();
+    setNotices(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+  };
 
-  useDataSync(['notices'], () => {
-    setNotices(getStoredNotices());
-  });
+  useDataSync(['notices'], syncNoticesFromStorage);
 
   const [isTeacherUploadOpen, setIsTeacherUploadOpen] = useState(false);
 
@@ -325,7 +326,12 @@ export default function App() {
   const unreadNoticesCount = visibleNotices.filter(n => !n.read).length;
 
   const handleMarkAllNoticesRead = () => {
-    setNotices(prev => prev.map(n => isNoticeForUser(n, currentUser, currentRole) ? { ...n, read: true } : n));
+    const unreadIds = notices
+      .filter(n => !n.read && isNoticeForUser(n, currentUser, currentRole))
+      .map(n => n.id);
+    if (unreadIds.length > 0) {
+      setNotices(markNoticesRead(unreadIds));
+    }
   };
 
   const navigateToNoticeSection = (noticeOrData, roleOverride) => {
@@ -335,8 +341,10 @@ export default function App() {
     setIsNotificationsOpen(false);
 
     if (role === 'student') {
-      if (rawCat === 'test' || rawCat === 'exam' || rawCat === 'marks') {
+      if (rawCat === 'test' || rawCat === 'exam') {
         handleTabChange('tests');
+      } else if (rawCat === 'marks') {
+        handleTabChange('performance');
       } else if (rawCat === 'material' || rawCat === 'solution') {
         handleTabChange('materials');
       } else if (rawCat === 'timetable') {
@@ -345,6 +353,8 @@ export default function App() {
       } else if (rawCat === 'attendance') {
         setClassesSubTab('attendance');
         handleTabChange('classes');
+      } else if (rawCat === 'fee') {
+        handleTabChange('fees');
       } else {
         handleTabChange('home');
       }
@@ -387,7 +397,9 @@ export default function App() {
 
   const handleNoticeClick = (id, noticeObj) => {
     const targetNotice = noticeObj || notices.find(n => n.id === id);
-    setNotices(prev => prev.map(n => n.id === id ? ({ ...n, read: true }) : n));
+    if (id) {
+      setNotices(markNoticesRead([id]));
+    }
     if (targetNotice) {
       navigateToNoticeSection(targetNotice);
     } else {
@@ -423,7 +435,7 @@ export default function App() {
     });
     const published = publishTargetedNoticesBatch(newNotifs);
     if (published.length > 0) {
-      setNotices(getStoredNotices());
+      syncNoticesFromStorage();
     }
   };
 
@@ -450,7 +462,7 @@ export default function App() {
           date: today,
           read: false
         });
-        setNotices(getStoredNotices());
+        syncNoticesFromStorage();
       }
     };
     window.addEventListener('aspire:attendance-updated', handleAttendanceChange);
@@ -462,7 +474,7 @@ export default function App() {
     const handleFeeAlert = (e) => {
       if (e.detail?.notice) {
         publishTargetedNotice(e.detail.notice);
-        setNotices(getStoredNotices());
+        syncNoticesFromStorage();
       }
     };
     window.addEventListener('aspire:fee-alert', handleFeeAlert);
@@ -505,21 +517,18 @@ export default function App() {
 
     const notifyPendingCloudNotices = () => {
       const latest = getStoredNotices();
-      setNotices(latest);
+      setNotices(prev => (JSON.stringify(prev) === JSON.stringify(latest) ? prev : latest));
       latest.filter(n => !n.read).slice(0, 5).forEach(notifyIfApplicable);
     };
 
     // 1. BroadcastChannel / CustomEvent listener (new + delete)
     const unsubscribe = subscribeToNoticeBroadcasts(
       (incomingNotice) => {
-        setNotices(prev => {
-          if (prev.some(n => n.id === incomingNotice.id)) return prev;
-          return [incomingNotice, ...prev];
-        });
+        syncNoticesFromStorage();
         notifyIfApplicable(incomingNotice);
       },
-      (deletedId) => {
-        setNotices(prev => prev.filter(n => n.id !== deletedId));
+      () => {
+        syncNoticesFromStorage();
       }
     );
 
@@ -852,6 +861,26 @@ export default function App() {
       )
     },
     {
+      id: 'fees',
+      component: (
+        <StudentFees
+          user={currentUser || mockUsers.student}
+          onBack={() => handleTabChange('home')}
+        />
+      )
+    },
+    {
+      id: 'performance',
+      component: (
+        <StudentPerformance
+          user={currentUser || mockUsers.student}
+          onBack={() => handleTabChange('home')}
+          onOpenTestPaper={handleOpenExternalDoc}
+          onNavigate={handleStudentNavigate}
+        />
+      )
+    },
+    {
       id: 'profile',
       component: (
         <StudentProfile
@@ -1029,10 +1058,12 @@ export default function App() {
       />
 
       {/* Teacher Upload Study Material Modal */}
-      <AdminStudyAndTestMaterialModal
-        isOpen={isTeacherUploadOpen}
-        onClose={() => setIsTeacherUploadOpen(false)}
-      />
+      {currentRole === 'teacher' && (
+        <AdminStudyAndTestMaterialModal
+          isOpen={isTeacherUploadOpen}
+          onClose={() => setIsTeacherUploadOpen(false)}
+        />
+      )}
 
       {/* Teacher Create Test Modal */}
       <CreateTestModal

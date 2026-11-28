@@ -1,4 +1,5 @@
 import { broadcastDataChange } from './syncEvents';
+import { markStorageKeyModified } from './supabaseStorage';
 
 const STORAGE_KEY = 'aspire_attendance_records_v1';
 const LOCKED_KEY = 'aspire_attendance_locked_batches_v1';
@@ -26,6 +27,7 @@ const getLocalRecords = () => {
 // Helper: Save local attendance cache
 const saveLocalRecords = (records) => {
   try {
+    markStorageKeyModified(STORAGE_KEY);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
   } catch (err) {
     console.error('Failed to write attendance to localStorage', err);

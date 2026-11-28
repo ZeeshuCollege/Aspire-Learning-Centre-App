@@ -68,7 +68,7 @@ export default function AdminMobileDashboard({
 
   useEffect(() => {
     if (Array.isArray(propNotices)) {
-      setNotices(propNotices);
+      setNotices(prev => (JSON.stringify(prev) === JSON.stringify(propNotices) ? prev : propNotices));
     }
   }, [propNotices]);
 
@@ -164,7 +164,17 @@ export default function AdminMobileDashboard({
     return INITIAL_COURSES;
   });
 
+  const didMountCoursesRef = React.useRef(false);
+  const skipNextCoursesSyncRef = React.useRef(false);
   useEffect(() => {
+    if (!didMountCoursesRef.current) {
+      didMountCoursesRef.current = true;
+      return;
+    }
+    if (skipNextCoursesSyncRef.current) {
+      skipNextCoursesSyncRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem('aspire_courses_list', JSON.stringify(courses));
       broadcastDataChange('courses', { count: courses.length });
@@ -172,15 +182,22 @@ export default function AdminMobileDashboard({
   }, [courses]);
 
   useDataSync(['students', 'teachers', 'parents', 'courses', 'notices'], () => {
-    setStudents(getStoredStudents());
-    setTeachers(getStoredTeachers());
-    setParents(getStoredParents());
-    setNotices(getStoredNotices());
+    const nextStudents = getStoredStudents();
+    setStudents(prev => (JSON.stringify(prev) === JSON.stringify(nextStudents) ? prev : nextStudents));
+    const nextTeachers = getStoredTeachers();
+    setTeachers(prev => (JSON.stringify(prev) === JSON.stringify(nextTeachers) ? prev : nextTeachers));
+    const nextParents = getStoredParents();
+    setParents(prev => (JSON.stringify(prev) === JSON.stringify(nextParents) ? prev : nextParents));
+    const nextNotices = getStoredNotices();
+    setNotices(prev => (JSON.stringify(prev) === JSON.stringify(nextNotices) ? prev : nextNotices));
     try {
       const saved = localStorage.getItem('aspire_courses_list');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) setCourses(parsed);
+        if (Array.isArray(parsed) && parsed.length > 0 && JSON.stringify(parsed) !== JSON.stringify(courses)) {
+          skipNextCoursesSyncRef.current = true;
+          setCourses(parsed);
+        }
       }
     } catch {}
   });

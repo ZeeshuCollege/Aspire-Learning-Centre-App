@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, FileText, BookOpen, ChevronRight, Clock, CheckCircle2 } from 'lucide-react';
+import { Calendar, FileText, BookOpen, ChevronRight, Clock, CheckCircle2, IndianRupee, TrendingUp } from 'lucide-react';
 import { useDataSync } from '../../lib/syncEvents';
 import { doesItemMatchStudentCourse } from '../../lib/noticeUtils';
 import DashboardNoticeBoard from '../common/DashboardNoticeBoard';
@@ -211,6 +211,26 @@ export default function StudentHome({ user, onNavigate, onOpenTestPaper, notices
               bg: '#f8fafc',
               color: 'var(--brand-800)',
               border: 'var(--border)'
+            },
+            {
+              id: 'fees',
+              code: 'MOD_05',
+              label: 'Fees',
+              desc: 'Fee status & dues',
+              icon: IndianRupee,
+              bg: '#fffbeb',
+              color: 'var(--warning)',
+              border: '#fde68a'
+            },
+            {
+              id: 'performance',
+              code: 'MOD_06',
+              label: 'Performance',
+              desc: 'Marks, rank & trend',
+              icon: TrendingUp,
+              bg: '#f5f3ff',
+              color: '#7c3aed',
+              border: '#ddd6fe'
             }
           ].map(action => {
             const Icon = action.icon;

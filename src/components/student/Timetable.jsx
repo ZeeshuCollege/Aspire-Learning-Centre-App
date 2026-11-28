@@ -62,7 +62,7 @@ export default function Timetable({ user, initialSubTab = 'schedule' }) {
       </div>
 
       {subTab === 'attendance' ? (
-        <AttendanceView />
+        <AttendanceView user={user} />
       ) : (
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

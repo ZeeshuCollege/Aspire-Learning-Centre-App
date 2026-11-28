@@ -1,14 +1,64 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Calendar, CheckCircle2, XCircle, Clock, Search, UserCheck, Award } from 'lucide-react';
-import { mockLectureAttendance } from '../../lib/mockData';
+import { useDataSync } from '../../lib/syncEvents';
 
-export default function FullAttendanceReportModal({ isOpen, onClose }) {
-  const [statusFilter, setStatusFilter] = useState('All'); // 'All' | 'Present' | 'Absent'
-  const [subjectFilter, setSubjectFilter] = useState('All'); // 'All' | 'Physics' | 'Chemistry' | 'Mathematics' | 'Biology'
+const STORAGE_KEY = 'aspire_attendance_records_v1';
+const norm = (v) => String(v || '').trim().toLowerCase();
+
+function loadLectureRecords(user) {
+  let raw = [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    if (Array.isArray(parsed)) raw = parsed;
+  } catch {}
+
+  const uId = user?.id ? String(user.id) : '';
+  const uRoll = norm(user?.rollNumber || user?.roll);
+  const uName = user?.name && user.name !== 'Student' ? norm(user.name) : '';
+
+  const filtered = (uId || uRoll || uName)
+    ? raw.filter((rec) => {
+        if (!rec) return false;
+        if (uId && rec.student_id && String(rec.student_id) === uId) return true;
+        if (uRoll && rec.roll && norm(rec.roll) === uRoll) return true;
+        if (uName && rec.student_name && norm(rec.student_name) === uName) return true;
+        return false;
+      })
+    : raw;
+
+  return [...filtered]
+    .sort((a, b) => String(b.updated_at || b.date || '').localeCompare(String(a.updated_at || a.date || '')))
+    .map((rec, idx, arr) => ({
+      id: rec.id || `att-${idx}`,
+      lectureNumber: arr.length - idx,
+      subject: rec.subject || 'Lecture',
+      topic: rec.batch_name || rec.subject || 'Class Session',
+      date: rec.date || 'Recent',
+      time: rec.time || '—',
+      faculty: rec.teacher_name || 'Faculty',
+      status: rec.status || 'Present',
+      recordedAt: rec.time || '—'
+    }));
+}
+
+export default function FullAttendanceReportModal({ isOpen, onClose, user }) {
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [subjectFilter, setSubjectFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [isClosing, setIsClosing] = useState(false);
   const [selectedLecture, setSelectedLecture] = useState(null);
+  const [lectures, setLectures] = useState(() => loadLectureRecords(user));
+
+  useDataSync(['attendance', 'students'], () => {
+    setLectures(loadLectureRecords(user));
+  });
+
+  useEffect(() => {
+    if (isOpen) {
+      setLectures(loadLectureRecords(user));
+    }
+  }, [isOpen, user?.id, user?.name, user?.rollNumber]);
 
   const handleClose = () => {
     if (isClosing) return;
@@ -36,15 +86,18 @@ export default function FullAttendanceReportModal({ isOpen, onClose }) {
     return () => window.removeEventListener('app:back', handleReportBack);
   }, [isOpen, selectedLecture, isClosing]);
 
+  const subjects = useMemo(() => {
+    const set = new Set(['All']);
+    lectures.forEach((l) => { if (l.subject) set.add(l.subject); });
+    return Array.from(set);
+  }, [lectures]);
+
   if (!isOpen) return null;
 
-  const lectures = mockLectureAttendance;
   const totalLectures = lectures.length;
   const presentCount = lectures.filter(l => l.status === 'Present').length;
   const absentCount = lectures.filter(l => l.status === 'Absent').length;
   const attendancePercentage = totalLectures > 0 ? Math.round((presentCount / totalLectures) * 100) : 0;
-
-  const subjects = ['All', 'Physics', 'Chemistry', 'Mathematics', 'Biology'];
 
   const filteredLectures = lectures.filter(item => {
     const matchesStatus = statusFilter === 'All' || item.status === statusFilter;
@@ -115,7 +168,7 @@ export default function FullAttendanceReportModal({ isOpen, onClose }) {
                 Full Attendance Report
               </h3>
               <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                Last 30 Latest Lectures (Newest to Oldest)
+                Recorded Lectures ({totalLectures})
               </span>
             </div>
           </div>
@@ -288,7 +341,7 @@ export default function FullAttendanceReportModal({ isOpen, onClose }) {
           {/* Lecture List Header Count */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
             <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
-              Showing {filteredLectures.length} of 30 lectures
+              Showing {filteredLectures.length} of {totalLectures} lectures
             </span>
             <span style={{ fontSize: '11px', color: 'var(--brand-800)', fontWeight: 700 }}>
               Latest First ↓

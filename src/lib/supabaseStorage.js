@@ -29,6 +29,23 @@ const SYNCED_STATIC_KEYS = [
 const LOCAL_TIMESTAMP_KEY = 'aspire_local_db_updated_at';
 let syncDebounceTimer = null;
 
+const PROTECTED_ARRAY_KEYS = new Set([
+  'aspire_students_list',
+  'aspire_teachers_list',
+  'aspire_parents_list',
+  'aspire_fees_records_v1',
+  'aspire_admin_timetable',
+  'aspire_study_materials',
+  'aspire_tests_list',
+  'aspire_solutions_list'
+]);
+
+const explicitlyModifiedArrayKeys = new Set();
+
+export function markStorageKeyModified(key) {
+  if (key) explicitlyModifiedArrayKeys.add(key);
+}
+
 export function getSupabaseApiBase() {
   if (import.meta.env.VITE_SUPABASE_API_BASE) {
     return resolveApiBase(import.meta.env.VITE_SUPABASE_API_BASE, '/api/supabase');
@@ -47,7 +64,14 @@ export function collectLocalDatabaseSnapshot() {
   for (const key of SYNCED_STATIC_KEYS) {
     try {
       const val = localStorage.getItem(key);
-      if (val !== null) snapshot[key] = JSON.parse(val);
+      if (val !== null) {
+        const parsed = JSON.parse(val);
+        // Never allow an un-modified empty array on a client to wipe cloud records
+        if (PROTECTED_ARRAY_KEYS.has(key) && Array.isArray(parsed) && parsed.length === 0 && !explicitlyModifiedArrayKeys.has(key)) {
+          continue;
+        }
+        snapshot[key] = parsed;
+      }
     } catch {}
   }
 
@@ -97,25 +121,31 @@ function mergeDeletedNoticeIds(cloudDeleted) {
 
 function mergeNoticesArrays(cloudNotices, deletedIds) {
   let localNotices = [];
+  let readIds = [];
   try {
     const raw = JSON.parse(localStorage.getItem('aspire_notices_list') || '[]');
     if (Array.isArray(raw)) localNotices = raw;
   } catch {}
+  try {
+    const rawRead = JSON.parse(localStorage.getItem('aspire_read_notices_v1') || '[]');
+    if (Array.isArray(rawRead)) readIds = rawRead;
+  } catch {}
 
   const deletedSet = new Set(deletedIds || []);
+  const readSet = new Set(readIds);
   const byId = new Map();
 
   for (const n of (Array.isArray(cloudNotices) ? cloudNotices : [])) {
     if (!n || !n.id || deletedSet.has(n.id)) continue;
-    byId.set(n.id, n);
+    byId.set(n.id, { ...n, read: Boolean(n.read || readSet.has(n.id)) });
   }
   for (const n of localNotices) {
     if (!n || !n.id || deletedSet.has(n.id)) continue;
     const prev = byId.get(n.id);
     if (prev) {
-      byId.set(n.id, { ...prev, ...n, read: Boolean(n.read || prev.read) });
+      byId.set(n.id, { ...prev, ...n, read: Boolean(n.read || prev.read || readSet.has(n.id)) });
     } else {
-      byId.set(n.id, n);
+      byId.set(n.id, { ...n, read: Boolean(n.read || readSet.has(n.id)) });
     }
   }
 

@@ -9,6 +9,7 @@ import MobileDropdown from '../common/MobileDropdown';
 import { broadcastDataChange, useDataSync } from '../../lib/syncEvents';
 import { uploadFileToCloudinary, deleteCloudinaryFile, openDocumentExternally } from '../../lib/cloudinaryStorage';
 import { publishTargetedNotice } from '../../lib/notificationService';
+import { markStorageKeyModified } from '../../lib/supabaseStorage';
 
 export const COURSE_OPTIONS = [
   'JEE',
@@ -74,6 +75,7 @@ export default function AdminStudyMaterialsModal({ isOpen, onClose }) {
       return;
     }
     try {
+      markStorageKeyModified('aspire_study_materials');
       localStorage.setItem('aspire_study_materials', JSON.stringify(materials));
       broadcastDataChange('materials', { count: materials.length });
     } catch (e) {}

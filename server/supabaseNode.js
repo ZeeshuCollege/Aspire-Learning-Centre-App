@@ -152,7 +152,49 @@ export async function saveAppDatabaseSnapshot(snapshotData = {}, env = process.e
   const supabase = createSupabaseServerClient(env);
   const updatedAt = new Date().toISOString();
 
-  const entries = Object.entries(snapshotData || {}).filter(([, value]) => value !== undefined);
+  const mergedSnapshot = { ...(snapshotData || {}) };
+  if ('aspire_notices_list' in mergedSnapshot || 'aspire_deleted_notices_v1' in mergedSnapshot) {
+    try {
+      const { data: existingRows } = await supabase
+        .from('app_state')
+        .select('key, value')
+        .in('key', ['aspire_notices_list', 'aspire_deleted_notices_v1']);
+
+      let remoteNotices = [];
+      let remoteDeleted = [];
+      for (const row of (existingRows || [])) {
+        if (row?.key === 'aspire_notices_list' && Array.isArray(row.value)) remoteNotices = row.value;
+        if (row?.key === 'aspire_deleted_notices_v1' && Array.isArray(row.value)) remoteDeleted = row.value;
+      }
+
+      const incomingDeleted = Array.isArray(mergedSnapshot.aspire_deleted_notices_v1)
+        ? mergedSnapshot.aspire_deleted_notices_v1
+        : [];
+      const mergedDeleted = Array.from(new Set([...remoteDeleted, ...incomingDeleted])).slice(-200);
+      const deletedSet = new Set(mergedDeleted);
+      mergedSnapshot.aspire_deleted_notices_v1 = mergedDeleted;
+
+      if (Array.isArray(mergedSnapshot.aspire_notices_list) || remoteNotices.length > 0) {
+        const incomingNotices = Array.isArray(mergedSnapshot.aspire_notices_list)
+          ? mergedSnapshot.aspire_notices_list
+          : [];
+        const byId = new Map();
+        for (const n of remoteNotices) {
+          if (n && n.id && !deletedSet.has(n.id)) byId.set(n.id, n);
+        }
+        for (const n of incomingNotices) {
+          if (!n || !n.id || deletedSet.has(n.id)) continue;
+          const prev = byId.get(n.id);
+          byId.set(n.id, prev ? { ...prev, ...n, read: Boolean(prev.read && n.read) } : n);
+        }
+        mergedSnapshot.aspire_notices_list = Array.from(byId.values())
+          .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+          .slice(0, 100);
+      }
+    } catch {}
+  }
+
+  const entries = Object.entries(mergedSnapshot).filter(([, value]) => value !== undefined);
   if (entries.length > 0) {
     const stateRows = entries.map(([key, value]) => ({
       key: String(key),

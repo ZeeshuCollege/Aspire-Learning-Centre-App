@@ -10,6 +10,7 @@ import MobileDropdown from '../common/MobileDropdown';
 import { broadcastDataChange, useDataSync } from '../../lib/syncEvents';
 import { uploadFileToCloudinary, deleteCloudinaryFile, openDocumentExternally } from '../../lib/cloudinaryStorage';
 import { publishTargetedNotice } from '../../lib/notificationService';
+import { markStorageKeyModified } from '../../lib/supabaseStorage';
 
 export const DURATION_OPTIONS = [
   '45 min',
@@ -44,6 +45,7 @@ export default function AdminTestsModal({ isOpen, onClose }) {
       return;
     }
     try {
+      markStorageKeyModified('aspire_tests_list');
       localStorage.setItem('aspire_tests_list', JSON.stringify(tests));
       broadcastDataChange('tests', { count: tests.length });
     } catch (e) {}

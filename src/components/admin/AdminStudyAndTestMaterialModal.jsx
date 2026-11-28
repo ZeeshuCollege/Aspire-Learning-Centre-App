@@ -9,6 +9,7 @@ import { mockStudyMaterials } from '../../lib/mockData';
 import { broadcastDataChange, useDataSync } from '../../lib/syncEvents';
 import { uploadFileToCloudinary, deleteCloudinaryFile, openDocumentExternally } from '../../lib/cloudinaryStorage';
 import { publishTargetedNotice } from '../../lib/notificationService';
+import { markStorageKeyModified } from '../../lib/supabaseStorage';
 
 export const COURSE_OPTIONS = [
   'JEE',
@@ -64,125 +65,71 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
   }, [initialSubCategory, isOpen]);
 
   // ── 1. Study Materials State (Synced with aspire_study_materials) ──
-  const [studyMaterials, setStudyMaterials] = useState(() => {
+  const readListFromStorage = (key, fallback = []) => {
     try {
-      const saved = localStorage.getItem('aspire_study_materials');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return mockStudyMaterials || [];
-  });
-
-  const didMountMatRef = useRef(false);
-  const skipNextMatSyncRef = useRef(false);
-  useEffect(() => {
-    if (!didMountMatRef.current) {
-      didMountMatRef.current = true;
-      return;
-    }
-    if (skipNextMatSyncRef.current) {
-      skipNextMatSyncRef.current = false;
-      return;
-    }
-    try {
-      localStorage.setItem('aspire_study_materials', JSON.stringify(studyMaterials));
-      broadcastDataChange('materials', { count: studyMaterials.length });
-    } catch (e) {}
-  }, [studyMaterials]);
-
-  // ── 2. Question Papers State (Synced with aspire_tests_list) ──
-  const [questionPapers, setQuestionPapers] = useState(() => {
-    try {
-      const saved = localStorage.getItem('aspire_tests_list');
+      const saved = localStorage.getItem(key);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed;
       }
     } catch (e) {}
-    return [];
-  });
+    return fallback;
+  };
 
-  const didMountTestRef = useRef(false);
-  const skipNextTestSyncRef = useRef(false);
+  const [studyMaterials, setStudyMaterials] = useState(() => readListFromStorage('aspire_study_materials', mockStudyMaterials || []));
+  const [questionPapers, setQuestionPapers] = useState(() => readListFromStorage('aspire_tests_list', []));
+  const [solutions, setSolutions] = useState(() => readListFromStorage('aspire_solutions_list', INITIAL_SOLUTIONS));
+
+  const persistStudyMaterials = (nextList) => {
+    setStudyMaterials(nextList);
+    try {
+      markStorageKeyModified('aspire_study_materials');
+      localStorage.setItem('aspire_study_materials', JSON.stringify(nextList));
+      broadcastDataChange('materials', { count: nextList.length });
+    } catch (e) {}
+  };
+
+  const persistQuestionPapers = (nextList) => {
+    setQuestionPapers(nextList);
+    try {
+      markStorageKeyModified('aspire_tests_list');
+      localStorage.setItem('aspire_tests_list', JSON.stringify(nextList));
+      broadcastDataChange('tests', { count: nextList.length });
+    } catch (e) {}
+  };
+
+  const persistSolutions = (nextList) => {
+    setSolutions(nextList);
+    try {
+      markStorageKeyModified('aspire_solutions_list');
+      localStorage.setItem('aspire_solutions_list', JSON.stringify(nextList));
+      broadcastDataChange('materials', { count: nextList.length, kind: 'solutions' });
+    } catch (e) {}
+  };
+
+  const syncAllListsFromStorage = () => {
+    setStudyMaterials(readListFromStorage('aspire_study_materials', []));
+    setQuestionPapers(readListFromStorage('aspire_tests_list', []));
+    setSolutions(readListFromStorage('aspire_solutions_list', []));
+  };
+
   useEffect(() => {
-    if (!didMountTestRef.current) {
-      didMountTestRef.current = true;
-      return;
+    if (isOpen) {
+      syncAllListsFromStorage();
     }
-    if (skipNextTestSyncRef.current) {
-      skipNextTestSyncRef.current = false;
-      return;
-    }
-    try {
-      localStorage.setItem('aspire_tests_list', JSON.stringify(questionPapers));
-      broadcastDataChange('tests', { count: questionPapers.length });
-    } catch (e) {}
-  }, [questionPapers]);
+  }, [isOpen]);
 
-  // ── 3. Solutions State (Synced with aspire_solutions_list) ──
-  const [solutions, setSolutions] = useState(() => {
-    try {
-      const saved = localStorage.getItem('aspire_solutions_list');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return INITIAL_SOLUTIONS;
-  });
+  useDataSync(['materials', 'tests'], syncAllListsFromStorage);
 
-  const didMountSolRef = useRef(false);
-  const skipNextSolSyncRef = useRef(false);
   useEffect(() => {
-    if (!didMountSolRef.current) {
-      didMountSolRef.current = true;
-      return;
-    }
-    if (skipNextSolSyncRef.current) {
-      skipNextSolSyncRef.current = false;
-      return;
-    }
-    try {
-      localStorage.setItem('aspire_solutions_list', JSON.stringify(solutions));
-      broadcastDataChange('materials', { count: solutions.length, kind: 'solutions' });
-    } catch (e) {}
-  }, [solutions]);
-
-  useDataSync(['materials'], () => {
-    try {
-      const saved = localStorage.getItem('aspire_study_materials');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          skipNextMatSyncRef.current = true;
-          setStudyMaterials(parsed);
-        }
-      }
-      const savedSol = localStorage.getItem('aspire_solutions_list');
-      if (savedSol) {
-        const parsedSol = JSON.parse(savedSol);
-        if (Array.isArray(parsedSol)) {
-          skipNextSolSyncRef.current = true;
-          setSolutions(parsedSol);
-        }
-      }
-    } catch (e) {}
-  });
-
-  useDataSync(['tests'], () => {
-    try {
-      const saved = localStorage.getItem('aspire_tests_list');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          skipNextTestSyncRef.current = true;
-          setQuestionPapers(parsed);
-        }
-      }
-    } catch (e) {}
-  });
+    const handleCloudOrStorage = () => syncAllListsFromStorage();
+    window.addEventListener('aspire:cloud-notices-synced', handleCloudOrStorage);
+    window.addEventListener('storage', handleCloudOrStorage);
+    return () => {
+      window.removeEventListener('aspire:cloud-notices-synced', handleCloudOrStorage);
+      window.removeEventListener('storage', handleCloudOrStorage);
+    };
+  }, []);
 
   // Filter & Search States
   const [searchTerm, setSearchTerm] = useState('');
@@ -373,7 +320,8 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
         description: newDescription.trim() || 'Study material uploaded by ASPIRE Admin.',
         ...cloudFields
       };
-      setStudyMaterials([newMat, ...studyMaterials]);
+      const latest = readListFromStorage('aspire_study_materials', studyMaterials);
+      persistStudyMaterials([newMat, ...latest.filter(m => m && m.id !== newMat.id)]);
       publishTargetedNotice({
         title: `📚 New Study Material: ${newMat.title}`,
         message: `${newMat.subject} (${newMat.chapter}) has been uploaded for ${newMat.course} students.`,
@@ -400,7 +348,8 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
         instructions: newInstructions.trim() || 'All questions compulsory.',
         ...cloudFields
       };
-      setQuestionPapers([newTest, ...questionPapers]);
+      const latest = readListFromStorage('aspire_tests_list', questionPapers);
+      persistQuestionPapers([newTest, ...latest.filter(t => t && t.id !== newTest.id)]);
       publishTargetedNotice({
         title: `📝 New Question Paper: ${newTest.title}`,
         message: `${newTest.subject} (${newTest.duration}, ${newTest.maxMarks} marks) scheduled for ${newTest.course} on ${newTest.date}.`,
@@ -424,7 +373,8 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
         description: newDescription.trim() || 'Solution key uploaded by ASPIRE Admin.',
         ...cloudFields
       };
-      setSolutions([newSol, ...solutions]);
+      const latest = readListFromStorage('aspire_solutions_list', solutions);
+      persistSolutions([newSol, ...latest.filter(s => s && s.id !== newSol.id)]);
       publishTargetedNotice({
         title: `💡 New Solution Key: ${newSol.title}`,
         message: `Solutions for ${newSol.relatedPaper} (${newSol.subject}) uploaded for ${newSol.course}.`,
@@ -468,11 +418,11 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
     }
 
     if (activeSubCategory === 'study_material') {
-      setStudyMaterials(prev => prev.filter(m => m.id !== id));
+      persistStudyMaterials((studyMaterials || []).filter(m => m.id !== id));
     } else if (activeSubCategory === 'question_paper') {
-      setQuestionPapers(prev => prev.filter(t => t.id !== id));
+      persistQuestionPapers((questionPapers || []).filter(t => t.id !== id));
     } else if (activeSubCategory === 'solutions') {
-      setSolutions(prev => prev.filter(s => s.id !== id));
+      persistSolutions((solutions || []).filter(s => s.id !== id));
     }
 
     if (selectedItem?.id === id) {

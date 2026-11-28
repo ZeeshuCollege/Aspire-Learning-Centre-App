@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search, FileText, Video, ChevronRight, Lightbulb } from 'lucide-react';
 import MobileDropdown from '../common/MobileDropdown';
 import { useDataSync } from '../../lib/syncEvents';
@@ -43,6 +43,17 @@ export default function StudyMaterial({ user, onOpenViewer }) {
   useDataSync(['materials', 'tests'], () => {
     setMaterialsList(loadAllMaterialsAndSolutions());
   });
+
+  useEffect(() => {
+    const refresh = () => setMaterialsList(loadAllMaterialsAndSolutions());
+    refresh();
+    window.addEventListener('aspire:cloud-notices-synced', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('aspire:cloud-notices-synced', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, [user?.course, user?.enrolledCourse]);
 
   const studentCourse = getStudentCourse(user);
   const classMaterials = materialsList.filter((m) => doesItemMatchStudentCourse(m?.course, user));

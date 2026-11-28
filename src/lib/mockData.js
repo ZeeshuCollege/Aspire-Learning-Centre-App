@@ -25,7 +25,7 @@ export const mockUsers = {
     parentName: '',
     parentPhone: '',
     avatar: DEFAULT_GREY_AVATAR,
-    overallAttendance: 92,
+    overallAttendance: 0,
     overallPerformance: 88
   },
   teacher: {
