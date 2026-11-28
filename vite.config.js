@@ -12,6 +12,11 @@ import {
   registerDeviceToken,
   sendTargetedFcmNotifications
 } from './server/fcmNode.js';
+import {
+  getSupabaseStatus,
+  loadAppDatabaseSnapshot,
+  saveAppDatabaseSnapshot
+} from './server/supabaseNode.js';
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
@@ -117,6 +122,33 @@ function registerCloudinaryMiddlewares(middlewares, getEnv) {
       sendJson(res, 200, result);
     } catch (err) {
       sendJson(res, 500, { error: err?.message || 'Failed to send FCM push notification' });
+    }
+  });
+
+  middlewares.use('/api/supabase/status', async (req, res, next) => {
+    if (req.method !== 'GET') return next();
+    try {
+      const result = await getSupabaseStatus(getEnv());
+      sendJson(res, 200, result);
+    } catch (err) {
+      sendJson(res, 500, { error: err?.message || 'Failed to check Supabase status' });
+    }
+  });
+
+  middlewares.use('/api/supabase/db', async (req, res, next) => {
+    try {
+      if (req.method === 'GET') {
+        const result = await loadAppDatabaseSnapshot(getEnv());
+        return sendJson(res, 200, result);
+      }
+      if (req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await saveAppDatabaseSnapshot(body?.data ?? body, getEnv());
+        return sendJson(res, 200, result);
+      }
+      return next();
+    } catch (err) {
+      sendJson(res, 500, { error: err?.message || 'Supabase database sync failed' });
     }
   });
 }

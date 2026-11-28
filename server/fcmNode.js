@@ -1,5 +1,9 @@
 import crypto from 'node:crypto';
-import { configureCloudinary } from './cloudinaryNode.js';
+import {
+  loadFcmDevicesFromSupabase,
+  registerFcmDeviceInSupabase,
+  pruneFcmTokensInSupabase
+} from './supabaseNode.js';
 
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
@@ -88,63 +92,19 @@ async function fetchGoogleAccessToken({ clientEmail, privateKey }) {
   return json.access_token;
 }
 
-async function loadTokenRegistry(env = process.env) {
-  const { cloudinary, config } = configureCloudinary(env);
-  const publicId = `${config.baseFolder}/db/fcm-tokens.json`;
-
-  try {
-    const meta = await cloudinary.api.resource(publicId, {
-      resource_type: 'raw',
-      type: 'upload'
-    });
-    const url = meta?.secure_url || meta?.url;
-    if (!url) return [];
-    const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`);
-    if (!res.ok) return [];
-    const parsed = await res.json().catch(() => ({}));
-    return Array.isArray(parsed?.tokens) ? parsed.tokens : [];
-  } catch (err) {
-    if (err?.error?.http_code === 404 || err?.http_code === 404) {
-      return [];
-    }
-    throw err;
-  }
-}
-
-async function saveTokenRegistry(tokens, env = process.env) {
-  const { cloudinary, config } = configureCloudinary(env);
-  const publicId = `${config.baseFolder}/db/fcm-tokens.json`;
-  const payload = {
-    version: 1,
-    updatedAt: new Date().toISOString(),
-    tokens: Array.isArray(tokens) ? tokens : []
-  };
-  const base64Json = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
-  const dataUri = `data:application/json;base64,${base64Json}`;
-
-  await cloudinary.uploader.upload(dataUri, {
-    public_id: publicId,
-    resource_type: 'raw',
-    type: 'upload',
-    overwrite: true,
-    invalidate: true
-  });
-
-  return payload.tokens;
-}
-
 export async function getFcmStatus(env = process.env) {
   const fcm = getFcmServerConfig(env);
   let registeredCount = 0;
   try {
-    const tokens = await loadTokenRegistry(env);
+    const tokens = await loadFcmDevicesFromSupabase(env);
     registeredCount = tokens.length;
   } catch {}
 
   return {
     configured: fcm.configured,
     projectId: fcm.projectId || null,
-    registeredCount
+    registeredCount,
+    tokenStore: 'supabase'
   };
 }
 
@@ -173,11 +133,7 @@ export async function registerDeviceToken(payload = {}, env = process.env) {
     updatedAt: new Date().toISOString()
   };
 
-  const existing = await loadTokenRegistry(env);
-  const next = [entry, ...existing.filter(item => item && item.token !== token)].slice(0, 1000);
-  await saveTokenRegistry(next, env);
-
-  return { registered: true, totalDevices: next.length };
+  return await registerFcmDeviceInSupabase(entry, env);
 }
 
 function doesDeviceMatchNotice(device, notice) {
@@ -260,7 +216,7 @@ export async function sendTargetedFcmNotifications(payload = {}, env = process.e
     return { sent: 0, matchedDevices: 0 };
   }
 
-  const devices = await loadTokenRegistry(env);
+  const devices = await loadFcmDevicesFromSupabase(env);
   if (devices.length === 0) {
     return { sent: 0, matchedDevices: 0, reason: 'No registered FCM devices yet.' };
   }
@@ -321,8 +277,7 @@ export async function sendTargetedFcmNotifications(payload = {}, env = process.e
   }
 
   if (invalidTokens.size > 0) {
-    const cleaned = devices.filter(d => !invalidTokens.has(d.token));
-    await saveTokenRegistry(cleaned, env);
+    await pruneFcmTokensInSupabase(Array.from(invalidTokens), env);
   }
 
   return { sent, failed, pruned: invalidTokens.size };

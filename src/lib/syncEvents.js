@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { scheduleCloudinaryDbSync } from './cloudinaryStorage';
+import { scheduleSupabaseDbSync } from './supabaseStorage';
 
 // Central Event Bus for Instant Cross-Dashboard Real-Time Synchronization
 export const SYNC_EVENTS = {
@@ -54,9 +54,9 @@ export function broadcastDataChange(domain, detail = {}) {
     }));
   } catch (e) {}
 
-  // 4. Debounced cloud snapshot sync to Cloudinary storage database
-  if (detail?.source !== 'cloudinary') {
-    scheduleCloudinaryDbSync();
+  // 4. Debounced database sync to Supabase
+  if (detail?.source !== 'supabase' && detail?.source !== 'cloudinary') {
+    scheduleSupabaseDbSync();
   }
 }
 

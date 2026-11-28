@@ -1,40 +1,19 @@
 /**
- * ASPIRE Learning Centre - Cloudinary Storage & Database Service
- * - File storage (PDFs, images, videos, avatars) via signed direct browser uploads
- * - JSON database snapshot persistence (aspire/db/institute-state.json in Cloudinary raw storage)
+ * ASPIRE Learning Centre - Cloudinary File Storage Service
+ * - File storage ONLY (PDFs, images, videos, avatars) via signed direct browser uploads
+ * - Structured user details & institute data are stored in Supabase (src/lib/supabaseStorage.js)
  * Never embeds CLOUDINARY_API_SECRET in client code.
  */
 
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
+import { resolveApiBase } from './apiBase';
 
 export const CLOUDINARY_CONFIG = {
   cloudName: (import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || 'fgnwkvvn').trim(),
-  apiBase: (import.meta.env.VITE_CLOUDINARY_API_BASE || '/api/cloudinary').replace(/\/$/, ''),
+  apiBase: resolveApiBase(import.meta.env.VITE_CLOUDINARY_API_BASE, '/api/cloudinary'),
   baseFolder: (import.meta.env.VITE_CLOUDINARY_BASE_FOLDER || 'aspire').trim()
 };
-
-const SYNCED_STATIC_KEYS = [
-  'aspire_creds_v1',
-  'aspire_users_v1',
-  'aspire_students_list',
-  'aspire_teachers_list',
-  'aspire_parents_list',
-  'aspire_courses_list',
-  'aspire_fees_records_v1',
-  'aspire_course_default_fees_v1',
-  'aspire_attendance_records_v1',
-  'aspire_attendance_locked_batches_v1',
-  'aspire_admin_timetable',
-  'aspire_study_materials',
-  'aspire_tests_list',
-  'aspire_solutions_list',
-  'aspire_notices_list',
-  'aspire_deleted_notices_v1'
-];
-
-const LOCAL_TIMESTAMP_KEY = 'aspire_local_db_updated_at';
-let syncDebounceTimer = null;
 
 export function isCloudinaryConfigured() {
   return Boolean(CLOUDINARY_CONFIG.cloudName && CLOUDINARY_CONFIG.apiBase);
@@ -195,116 +174,6 @@ export async function listCloudinaryFiles({ prefix, resourceType = 'image', maxR
     throw new Error(payload?.error || `Failed to list Cloudinary assets (${res.status})`);
   }
   return payload.resources || [];
-}
-
-/**
- * Collect all institute records from localStorage for Cloudinary database backup/sync.
- */
-export function collectLocalDatabaseSnapshot() {
-  const snapshot = {};
-  if (typeof localStorage === 'undefined') return snapshot;
-
-  for (const key of SYNCED_STATIC_KEYS) {
-    try {
-      const val = localStorage.getItem(key);
-      if (val !== null) snapshot[key] = JSON.parse(val);
-    } catch {}
-  }
-
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith('aspire_marks_')) {
-        try {
-          const val = localStorage.getItem(key);
-          if (val !== null) snapshot[key] = JSON.parse(val);
-        } catch {}
-      }
-    }
-  } catch {}
-
-  return snapshot;
-}
-
-/**
- * Push local institute database snapshot to Cloudinary raw JSON storage.
- */
-export async function syncDatabaseToCloudinary() {
-  if (!isCloudinaryConfigured()) return { saved: false };
-
-  const data = collectLocalDatabaseSnapshot();
-  const res = await fetch(`${CLOUDINARY_CONFIG.apiBase}/db`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ data })
-  });
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(payload?.error || `Cloudinary DB sync failed (${res.status})`);
-  }
-  try {
-    localStorage.setItem(LOCAL_TIMESTAMP_KEY, payload.updatedAt || new Date().toISOString());
-  } catch {}
-  return payload;
-}
-
-/**
- * Pull institute database snapshot from Cloudinary and hydrate localStorage when newer or missing locally.
- */
-export async function loadDatabaseFromCloudinary() {
-  if (!isCloudinaryConfigured() || typeof localStorage === 'undefined') {
-    return { hydrated: false };
-  }
-
-  const res = await fetch(`${CLOUDINARY_CONFIG.apiBase}/db`);
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok || !payload?.exists || !payload?.data) {
-    return { hydrated: false };
-  }
-
-  const localUpdatedRaw = localStorage.getItem(LOCAL_TIMESTAMP_KEY);
-  const localTs = localUpdatedRaw ? Date.parse(localUpdatedRaw) : 0;
-  const cloudTs = payload.updatedAt ? Date.parse(payload.updatedAt) : 0;
-
-  let changed = false;
-  for (const [key, value] of Object.entries(payload.data)) {
-    const existing = localStorage.getItem(key);
-    const shouldWrite = existing === null || (cloudTs > localTs);
-    if (shouldWrite && value !== undefined) {
-      try {
-        localStorage.setItem(key, JSON.stringify(value));
-        changed = true;
-      } catch {}
-    }
-  }
-
-  if (changed) {
-    try {
-      localStorage.setItem(LOCAL_TIMESTAMP_KEY, payload.updatedAt || new Date().toISOString());
-      window.dispatchEvent(new CustomEvent('aspire:sync:all', { detail: { source: 'cloudinary', timestamp: Date.now() } }));
-    } catch {}
-  }
-
-  return { hydrated: changed, updatedAt: payload.updatedAt, url: payload.url };
-}
-
-/**
- * Debounced background sync to Cloudinary whenever local institute data changes.
- */
-export function scheduleCloudinaryDbSync(delayMs = 2000) {
-  if (typeof window === 'undefined' || !isCloudinaryConfigured()) return;
-  try {
-    localStorage.setItem(LOCAL_TIMESTAMP_KEY, new Date().toISOString());
-  } catch {}
-
-  if (syncDebounceTimer) {
-    clearTimeout(syncDebounceTimer);
-  }
-  syncDebounceTimer = setTimeout(() => {
-    syncDatabaseToCloudinary().catch((err) => {
-      console.warn('[CloudinaryDB] Background sync notice:', err?.message);
-    });
-  }, delayMs);
 }
 
 /**

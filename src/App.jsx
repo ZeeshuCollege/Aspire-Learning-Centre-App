@@ -24,7 +24,8 @@ import {
 } from './lib/notificationService';
 import { getStoredStudents } from './lib/userAuthStore';
 import { useDataSync } from './lib/syncEvents';
-import { loadDatabaseFromCloudinary, openDocumentExternally } from './lib/cloudinaryStorage';
+import { openDocumentExternally } from './lib/cloudinaryStorage';
+import { loadDatabaseFromSupabase } from './lib/supabaseStorage';
 import { initFcmPushNotifications, syncFcmTokenWithUser } from './lib/fcmClient';
 
 // Student Views
@@ -103,12 +104,12 @@ export default function App() {
     let active = true;
     const syncCloudState = async () => {
       try {
-        const res = await loadDatabaseFromCloudinary();
+        const res = await loadDatabaseFromSupabase();
         if (active && res?.hydrated) {
           window.dispatchEvent(new CustomEvent('aspire:cloud-notices-synced'));
         }
       } catch (err) {
-        console.warn('[App] Cloudinary DB sync notice:', err?.message);
+        console.warn('[App] Supabase DB sync notice:', err?.message);
       }
     };
 
@@ -244,7 +245,7 @@ export default function App() {
     if (!isLoggedIn) return;
     const activeUser = currentUser || getUserForRole(currentRole);
     initFcmPushNotifications(activeUser, currentRole, (pushNotification) => {
-      loadDatabaseFromCloudinary()
+      loadDatabaseFromSupabase()
         .then((res) => {
           if (res?.hydrated) {
             window.dispatchEvent(new CustomEvent('aspire:cloud-notices-synced'));

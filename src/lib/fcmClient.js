@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { resolveApiBase } from './apiBase';
 
 const FCM_TOKEN_STORAGE_KEY = 'aspire_fcm_device_token';
 
@@ -8,13 +9,13 @@ let latestUserContext = { user: null, role: 'student' };
 
 export function getFcmApiBase() {
   if (import.meta.env.VITE_FCM_API_BASE) {
-    return String(import.meta.env.VITE_FCM_API_BASE).replace(/\/$/, '');
+    return resolveApiBase(import.meta.env.VITE_FCM_API_BASE, '/api/fcm');
   }
-  const cloudBase = String(import.meta.env.VITE_CLOUDINARY_API_BASE || '/api/cloudinary').replace(/\/$/, '');
+  const cloudBase = resolveApiBase(import.meta.env.VITE_CLOUDINARY_API_BASE, '/api/cloudinary');
   if (/\/cloudinary$/i.test(cloudBase)) {
     return cloudBase.replace(/\/cloudinary$/i, '/fcm');
   }
-  return '/api/fcm';
+  return resolveApiBase('/api/fcm', '/api/fcm');
 }
 
 export async function syncFcmTokenWithUser(user, role, explicitToken = null) {

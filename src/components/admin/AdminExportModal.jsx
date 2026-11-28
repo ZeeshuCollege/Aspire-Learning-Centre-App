@@ -13,7 +13,7 @@ import {
   downloadBlobFile,
   FILE_BASE_NAME
 } from '../../lib/exportDataService';
-import { syncDatabaseToCloudinary } from '../../lib/cloudinaryStorage';
+import { syncDatabaseToSupabase } from '../../lib/supabaseStorage';
 
 export default function AdminExportModal({
   isOpen,
@@ -107,16 +107,21 @@ export default function AdminExportModal({
     await downloadBlobFile(pdfBlob, `${FILE_BASE_NAME}.pdf`);
   };
 
-  const handleCloudinaryBackup = async () => {
+  const handleSupabaseBackup = async () => {
     setStatus('processing');
-    setStatusMessage('Syncing institute database snapshot to Cloudinary...');
+    setStatusMessage('Syncing user details & institute data to Supabase...');
     try {
-      const res = await syncDatabaseToCloudinary();
+      const res = await syncDatabaseToSupabase();
+      if (res?.needsSetup) {
+        setStatus('error');
+        setStatusMessage(res.reason || 'Run supabase_setup.sql in Supabase SQL Editor first.');
+        return;
+      }
       setStatus('ready');
-      setStatusMessage(`✓ Database snapshot synced to Cloudinary (${res.bytes || 0} bytes).`);
+      setStatusMessage(`✓ Synced ${res.keysCount || 0} data domains & ${res.usersSynced || 0} user records to Supabase.`);
     } catch (err) {
       setStatus('error');
-      setStatusMessage(err?.message || 'Cloudinary backup sync failed. Check server connection.');
+      setStatusMessage(err?.message || 'Supabase database sync failed. Check server connection.');
     }
   };
 
@@ -441,7 +446,7 @@ export default function AdminExportModal({
 
             <button
               type="button"
-              onClick={handleCloudinaryBackup}
+              onClick={handleSupabaseBackup}
               style={{
                 padding: '11px 16px',
                 background: '#eff6ff',
@@ -458,7 +463,7 @@ export default function AdminExportModal({
               }}
             >
               <CloudUpload size={16} />
-              <span>Sync Database Backup to Cloudinary</span>
+              <span>Sync Users &amp; Database to Supabase</span>
             </button>
           </div>
 

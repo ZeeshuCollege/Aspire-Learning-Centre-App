@@ -51,6 +51,17 @@
   to = "/.netlify/functions/fcm-status"
   status = 200
 
+# Supabase Database endpoints (users, institute records)
+[[redirects]]
+  from = "/api/supabase/db"
+  to = "/.netlify/functions/supabase-db"
+  status = 200
+
+[[redirects]]
+  from = "/api/supabase/status"
+  to = "/.netlify/functions/supabase-status"
+  status = 200
+
 # SPA Fallback - redirect all routing to index.html with HTTP 200
 [[redirects]]
   from = "/*"
