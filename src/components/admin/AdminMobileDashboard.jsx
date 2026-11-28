@@ -373,15 +373,14 @@ export default function AdminMobileDashboard({
       avatar: DEFAULT_GREY_AVATAR
     };
 
-    // 1. Update parents list and persist
-    setParents(prev => {
-      const updated = [newPar, ...prev];
-      return saveStoredParents(updated);
-    });
+    // 1. Update parents list and persist synchronously outside state updater
+    const updatedParents = saveStoredParents([newPar, ...parents]);
+    setParents(updatedParents);
 
     // Register parent credentials immediately in local + Supabase
+    let regRes = null;
     if (newPar.email) {
-      await addRegisteredUser({
+      regRes = await addRegisteredUser({
         id: parentId,
         name: newPar.name,
         email: parentEmailClean,
@@ -397,23 +396,21 @@ export default function AdminMobileDashboard({
 
     // 2. Connect parent details to student in students state
     if (matchedStudent) {
-      setStudents(prev => {
-        const updated = prev.map(s => {
-          if (s.id === matchedStudent.id) {
-            return {
-              ...s,
-              parentName: newParentName.trim(),
-              parentPhone: newParentPhone.trim(),
-              parentEmail: parentEmailClean,
-              parentId: parentId,
-              parentStatus: 'Linked'
-            };
-          }
-          return s;
-        });
-        saveStoredStudents(updated);
-        return updated;
+      const updatedStudents = students.map(s => {
+        if (s.id === matchedStudent.id) {
+          return {
+            ...s,
+            parentName: newParentName.trim(),
+            parentPhone: newParentPhone.trim(),
+            parentEmail: parentEmailClean,
+            parentId: parentId,
+            parentStatus: 'Linked'
+          };
+        }
+        return s;
       });
+      setStudents(updatedStudents);
+      saveStoredStudents(updatedStudents);
     } else {
       const newStd = {
         id: studentId,
@@ -430,14 +427,12 @@ export default function AdminMobileDashboard({
         parentId: parentId,
         parentStatus: 'Linked'
       };
-      setStudents(prev => {
-        const updated = [newStd, ...prev];
-        saveStoredStudents(updated);
-        return updated;
-      });
+      const updatedStudents = [newStd, ...students];
+      setStudents(updatedStudents);
+      saveStoredStudents(updatedStudents);
     }
 
-    syncDatabaseToSupabase().catch(() => {});
+    await syncDatabaseToSupabase().catch(() => {});
 
     setNewParentName('');
     setNewParentPhone('');
@@ -450,7 +445,11 @@ export default function AdminMobileDashboard({
     setSelectedStudentIdForParent('');
     handleCloseAddParentModal();
 
-    setExportFeedback(`✓ Parent "${newParentName.trim()}" linked to student "${childName}"!`);
+    setExportFeedback(
+      regRes?._serverNeedsSetup
+        ? `✓ Parent "${newParentName.trim()}" added locally (run updated supabase_setup.sql in Supabase for cloud sync)`
+        : `✓ Parent "${newParentName.trim()}" linked to student "${childName}"!`
+    );
     setTimeout(() => setExportFeedback(''), 3500);
   };
 
@@ -712,7 +711,7 @@ export default function AdminMobileDashboard({
             ? `par-${Date.now()}`
             : `adm-${Date.now()}`;
 
-      await addRegisteredUser({
+      const regRes = await addRegisteredUser({
         id: createdId,
         name: cleanName,
         email: cleanEmail,
@@ -771,11 +770,9 @@ export default function AdminMobileDashboard({
           status: 'Active',
           avatar: DEFAULT_GREY_AVATAR
         };
-        setTeachers(prev => {
-          const updated = [newT, ...prev];
-          saveStoredTeachers(updated);
-          return updated;
-        });
+        const updatedTeachers = [newT, ...teachers];
+        setTeachers(updatedTeachers);
+        saveStoredTeachers(updatedTeachers);
       } else if (newUserRole === 'parent') {
         const newPar = {
           id: createdId,
@@ -789,16 +786,17 @@ export default function AdminMobileDashboard({
           status: 'Active',
           avatar: DEFAULT_GREY_AVATAR
         };
-        setParents(prev => {
-          const updated = [newPar, ...prev];
-          saveStoredParents(updated);
-          return updated;
-        });
+        const updatedParents = saveStoredParents([newPar, ...parents]);
+        setParents(updatedParents);
       }
 
       await syncDatabaseToSupabase().catch(() => {});
 
-      setExportFeedback(`✓ User "${cleanName}" (${newUserRole.toUpperCase()}) registered!`);
+      setExportFeedback(
+        regRes?._serverRegistered
+          ? `✓ User "${cleanName}" (${newUserRole.toUpperCase()}) added & synced to Supabase!`
+          : `✓ User "${cleanName}" (${newUserRole.toUpperCase()}) added locally${regRes?._serverNeedsSetup ? ' (run supabase_setup.sql in Supabase for cloud sync)' : ''}!`
+      );
       setTimeout(() => setExportFeedback(''), 4500);
 
       setNewUserName('');
@@ -821,7 +819,14 @@ export default function AdminMobileDashboard({
 
   const handleAddFaculty = async (e) => {
     e.preventDefault();
-    if (!newFacultyName.trim() || !newFacultyEmail.trim() || !newFacultyPassword.trim() || newFacultyBatches.length === 0 || newFacultySubjects.length === 0) return;
+    if (!newFacultyName.trim() || !newFacultyEmail.trim() || !newFacultyPassword.trim()) {
+      alert('Please fill in Faculty Name, Email, and Password.');
+      return;
+    }
+    if (newFacultyBatches.length === 0 || newFacultySubjects.length === 0) {
+      alert('Please select at least one Batch and one Subject.');
+      return;
+    }
     const cleanName = newFacultyName.trim();
     const cleanEmail = newFacultyEmail.trim().toLowerCase();
     const cleanPassword = newFacultyPassword.trim();
@@ -836,11 +841,9 @@ export default function AdminMobileDashboard({
       status: 'Active',
       avatar: DEFAULT_GREY_AVATAR
     };
-    setTeachers(prev => {
-      const updated = [newT, ...prev];
-      saveStoredTeachers(updated);
-      return updated;
-    });
+    const updatedTeachers = [newT, ...teachers];
+    setTeachers(updatedTeachers);
+    saveStoredTeachers(updatedTeachers);
 
     await addRegisteredUser({
       id: newT.id,
@@ -852,6 +855,9 @@ export default function AdminMobileDashboard({
       subjects: newFacultySubjects
     });
     await syncDatabaseToSupabase().catch(() => {});
+
+    setExportFeedback(`✓ Faculty "${cleanName}" added!`);
+    setTimeout(() => setExportFeedback(''), 3500);
 
     setNewFacultyName('');
     setNewFacultyEmail('');
@@ -1845,6 +1851,27 @@ export default function AdminMobileDashboard({
 
   return (
     <>
+      {exportFeedback && (
+        <div style={{
+          position: 'fixed',
+          top: 'calc(66px + var(--safe-area-top, env(safe-area-inset-top, 0px)))',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          width: 'calc(100% - 32px)',
+          maxWidth: '448px',
+          zIndex: 9998,
+          padding: '10px 14px',
+          background: '#0f172a',
+          color: '#ffffff',
+          borderRadius: '12px',
+          fontSize: '12px',
+          fontWeight: 700,
+          boxShadow: '0 8px 24px rgba(15, 23, 42, 0.25)',
+          textAlign: 'center'
+        }}>
+          {exportFeedback}
+        </div>
+      )}
       <ScreenSlider
         activeTab={activeTab}
         tabs={adminTabs}

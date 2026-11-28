@@ -29,6 +29,12 @@ function isMissingTableError(err) {
   return code === 'PGRST205' || code === '42P01' || msg.includes('could not find the table') || msg.includes('does not exist');
 }
 
+function isPermissionError(err) {
+  const code = err?.code || '';
+  const msg = String(err?.message || '').toLowerCase();
+  return code === '42501' || msg.includes('permission denied');
+}
+
 export async function getSupabaseStatus(env = process.env) {
   const cfg = getSupabaseServerConfig(env);
   if (!cfg.configured) {
@@ -42,6 +48,12 @@ export async function getSupabaseStatus(env = process.env) {
     const { error: fcmErr } = await supabase.from('fcm_tokens').select('token').limit(1);
 
     const tablesReady = !stateErr && !usersErr && !fcmErr;
+    const permissionErrors = [
+      stateErr && isPermissionError(stateErr) ? `app_state: ${stateErr.message}` : null,
+      usersErr && isPermissionError(usersErr) ? `app_users: ${usersErr.message}` : null,
+      fcmErr && isPermissionError(fcmErr) ? `fcm_tokens: ${fcmErr.message}` : null
+    ].filter(Boolean);
+
     return {
       configured: true,
       url: cfg.url,
@@ -50,7 +62,9 @@ export async function getSupabaseStatus(env = process.env) {
         stateErr && isMissingTableError(stateErr) ? 'app_state' : null,
         usersErr && isMissingTableError(usersErr) ? 'app_users' : null,
         fcmErr && isMissingTableError(fcmErr) ? 'fcm_tokens' : null
-      ].filter(Boolean)
+      ].filter(Boolean),
+      permissionErrors,
+      ...(permissionErrors.length > 0 ? { actionRequired: 'Run updated supabase_setup.sql (with GRANT ALL TO service_role) in Supabase SQL Editor.' } : {})
     };
   } catch (err) {
     return {
@@ -151,8 +165,8 @@ export async function saveAppDatabaseSnapshot(snapshotData = {}, env = process.e
       .upsert(stateRows, { onConflict: 'key' });
 
     if (error) {
-      if (isMissingTableError(error)) {
-        return { saved: false, needsSetup: true, reason: 'Run supabase_setup.sql in Supabase SQL Editor first.' };
+      if (isMissingTableError(error) || isPermissionError(error)) {
+        return { saved: false, needsSetup: true, reason: error.message || 'Run supabase_setup.sql in Supabase SQL Editor first.' };
       }
       throw new Error(error.message || 'Failed to save state to Supabase.');
     }
@@ -334,8 +348,8 @@ export async function registerUserInSupabase(user = {}, env = process.env) {
     .upsert(row, { onConflict: 'email' });
 
   if (userErr) {
-    if (isMissingTableError(userErr)) {
-      return { registered: false, needsSetup: true, reason: 'Run supabase_setup.sql in Supabase SQL Editor first.' };
+    if (isMissingTableError(userErr) || isPermissionError(userErr)) {
+      return { registered: false, needsSetup: true, reason: userErr.message || 'Run supabase_setup.sql in Supabase SQL Editor first.' };
     }
     throw new Error(userErr.message || 'Failed to register user in Supabase.');
   }

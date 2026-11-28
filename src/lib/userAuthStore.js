@@ -164,17 +164,24 @@ export const addRegisteredUser = async (user) => {
   users[cleanEmail] = record;
   saveUserMap(users);
 
+  let serverSync = { registered: false };
   try {
-    await registerUserOnServer(record);
+    serverSync = await registerUserOnServer(record);
   } catch (err) {
     console.warn('[AuthStore] Immediate server registration deferred:', err?.message);
+    serverSync = { registered: false, reason: err?.message };
   }
 
   try {
     broadcastDataChange(record.role || 'students', { user: record });
   } catch {}
 
-  return record;
+  return {
+    ...record,
+    _serverRegistered: Boolean(serverSync?.registered),
+    _serverNeedsSetup: Boolean(serverSync?.needsSetup),
+    _serverReason: serverSync?.reason || ''
+  };
 };
 
 /**

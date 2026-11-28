@@ -1,6 +1,6 @@
 -- =============================================================================
--- ASPIRE LEARNING CENTRE - SUPABASE DATABASE SCHEMA
--- Run this once in Supabase Dashboard -> SQL Editor -> New Query -> Run
+-- ASPIRE LEARNING CENTRE - SUPABASE DATABASE SCHEMA & PERMISSIONS
+-- Run this in Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- Purpose: Stores users, students, teachers, parents, courses, fees, attendance,
 --          timetable, study material metadata, tests, marks, notices, and FCM tokens.
 --          (Binary files/PDFs/images are stored separately in Cloudinary.)
@@ -49,7 +49,37 @@ CREATE TABLE IF NOT EXISTS public.fcm_tokens (
 
 CREATE INDEX IF NOT EXISTS idx_fcm_tokens_role_course ON public.fcm_tokens (role, course);
 
--- 4. Enable Row Level Security (server uses sb_secret key; public anon access locked down)
+-- 4. Grant full schema/table privileges to service_role (used by sb_secret_* backend API)
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON TABLE public.app_state TO service_role;
+GRANT ALL PRIVILEGES ON TABLE public.app_users TO service_role;
+GRANT ALL PRIVILEGES ON TABLE public.fcm_tokens TO service_role;
+
+-- 5. Enable Row Level Security (public anon/authenticated clients blocked; service_role allowed)
 ALTER TABLE public.app_state ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fcm_tokens ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "service_role_all_app_state" ON public.app_state;
+CREATE POLICY "service_role_all_app_state"
+  ON public.app_state
+  FOR ALL
+  TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "service_role_all_app_users" ON public.app_users;
+CREATE POLICY "service_role_all_app_users"
+  ON public.app_users
+  FOR ALL
+  TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "service_role_all_fcm_tokens" ON public.fcm_tokens;
+CREATE POLICY "service_role_all_fcm_tokens"
+  ON public.fcm_tokens
+  FOR ALL
+  TO service_role
+  USING (true)
+  WITH CHECK (true);
