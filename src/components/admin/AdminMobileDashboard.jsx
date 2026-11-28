@@ -2600,8 +2600,8 @@ export default function AdminMobileDashboard({
                     />
                     <p style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '4px', marginBottom: 0, lineHeight: 1.4 }}>
                       {newNoticeCourses.includes('All Courses') || newNoticeCourses.length === 0
-                        ? '📢 Notice will be delivered to students and parents across all courses.'
-                        : `🎯 Notice will ONLY be delivered to students & parents enrolled in: ${newNoticeCourses.join(', ')}.`}
+                        ? '📢 Notice will appear on Notice Board for students, parents, and teachers across all courses.'
+                        : `🎯 Notice will appear on Notice Board for students, parents & faculty in: ${newNoticeCourses.join(', ')}.`}
                     </p>
                   </div>
 

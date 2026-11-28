@@ -97,7 +97,7 @@ export default function CreateTestModal({ isOpen, onClose, onCreated }) {
       message: `${newTest.subject} (${newTest.chapter}) test scheduled for ${course} on ${newTest.date} (${newTest.duration}).`,
       category: 'Test',
       courses: course === 'All Courses' ? ['All Courses'] : [course],
-      targetRoles: ['student', 'parent'],
+      targetRoles: ['student', 'parent', 'teacher'],
       priority: 'high'
     });
 

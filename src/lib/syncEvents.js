@@ -54,9 +54,9 @@ export function broadcastDataChange(domain, detail = {}) {
     }));
   } catch (e) {}
 
-  // 4. Debounced database sync to Supabase
+  // 4. Debounced database sync to Supabase (fast-path for notices so alerts persist right away)
   if (detail?.source !== 'supabase' && detail?.source !== 'cloudinary') {
-    scheduleSupabaseDbSync();
+    scheduleSupabaseDbSync(domain === 'notices' ? 250 : 1500);
   }
 }
 

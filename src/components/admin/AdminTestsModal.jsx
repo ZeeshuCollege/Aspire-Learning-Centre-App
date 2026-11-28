@@ -200,7 +200,7 @@ export default function AdminTestsModal({ isOpen, onClose }) {
       message: `${newT.subject} (${newT.duration}, ${newT.maxMarks} marks) for ${newT.course} on ${newT.date}.`,
       category: 'Test',
       courses: newT.course ? [newT.course] : ['All Courses'],
-      targetRoles: ['student', 'parent'],
+      targetRoles: ['student', 'parent', 'teacher'],
       priority: 'high'
     });
 

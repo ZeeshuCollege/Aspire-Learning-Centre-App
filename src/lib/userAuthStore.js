@@ -303,7 +303,16 @@ export const authenticateLocalUser = (email, password) => {
       (x.email || '').trim().toLowerCase() === cleanEmail && x.password && x.password.trim() === cleanPass
     );
     if (p) {
-      const record = { id: p.id, name: p.name, email: p.email, role: 'parent', phone: p.phone };
+      const record = {
+        id: p.id,
+        name: p.name,
+        email: p.email,
+        role: 'parent',
+        phone: p.phone || '',
+        course: p.course || '',
+        linkedChildName: p.linkedChildName || '',
+        linkedChild: p.linkedChild || null
+      };
       const creds = getCredMap(); creds[cleanEmail] = cleanPass; saveCredMap(creds);
       const users = getUserMap(); users[cleanEmail] = record; saveUserMap(users);
       return record;

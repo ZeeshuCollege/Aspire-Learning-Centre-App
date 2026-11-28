@@ -85,6 +85,45 @@ export async function syncDatabaseToSupabase() {
   return payload;
 }
 
+function mergeDeletedNoticeIds(cloudDeleted) {
+  let localDeleted = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem('aspire_deleted_notices_v1') || '[]');
+    if (Array.isArray(raw)) localDeleted = raw;
+  } catch {}
+  const remoteDeleted = Array.isArray(cloudDeleted) ? cloudDeleted : [];
+  return Array.from(new Set([...localDeleted, ...remoteDeleted])).slice(-200);
+}
+
+function mergeNoticesArrays(cloudNotices, deletedIds) {
+  let localNotices = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem('aspire_notices_list') || '[]');
+    if (Array.isArray(raw)) localNotices = raw;
+  } catch {}
+
+  const deletedSet = new Set(deletedIds || []);
+  const byId = new Map();
+
+  for (const n of (Array.isArray(cloudNotices) ? cloudNotices : [])) {
+    if (!n || !n.id || deletedSet.has(n.id)) continue;
+    byId.set(n.id, n);
+  }
+  for (const n of localNotices) {
+    if (!n || !n.id || deletedSet.has(n.id)) continue;
+    const prev = byId.get(n.id);
+    if (prev) {
+      byId.set(n.id, { ...prev, ...n, read: Boolean(n.read || prev.read) });
+    } else {
+      byId.set(n.id, n);
+    }
+  }
+
+  return Array.from(byId.values())
+    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+    .slice(0, 100);
+}
+
 export async function loadDatabaseFromSupabase() {
   if (typeof localStorage === 'undefined') return { hydrated: false };
 
@@ -99,7 +138,28 @@ export async function loadDatabaseFromSupabase() {
   const cloudTs = payload.updatedAt ? Date.parse(payload.updatedAt) : 0;
 
   let changed = false;
+
+  const mergedDeleted = mergeDeletedNoticeIds(payload.data.aspire_deleted_notices_v1);
+  if (JSON.stringify(mergedDeleted) !== localStorage.getItem('aspire_deleted_notices_v1')) {
+    try {
+      localStorage.setItem('aspire_deleted_notices_v1', JSON.stringify(mergedDeleted));
+      changed = true;
+    } catch {}
+  }
+
+  if (Array.isArray(payload.data.aspire_notices_list)) {
+    const mergedNotices = mergeNoticesArrays(payload.data.aspire_notices_list, mergedDeleted);
+    const mergedJson = JSON.stringify(mergedNotices);
+    if (mergedJson !== localStorage.getItem('aspire_notices_list')) {
+      try {
+        localStorage.setItem('aspire_notices_list', mergedJson);
+        changed = true;
+      } catch {}
+    }
+  }
+
   for (const [key, value] of Object.entries(payload.data)) {
+    if (key === 'aspire_notices_list' || key === 'aspire_deleted_notices_v1') continue;
     const existing = localStorage.getItem(key);
     const shouldWrite = existing === null || (cloudTs > localTs);
     if (shouldWrite && value !== undefined) {

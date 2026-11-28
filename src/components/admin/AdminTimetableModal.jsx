@@ -518,7 +518,7 @@ export default function AdminTimetableModal({ isOpen, onClose }) {
         message: `Weekly class schedule updated for ${selectedAddCourse} (${configuredDays.join(', ')}).`,
         category: 'Timetable',
         courses: selectedAddCourse ? [selectedAddCourse] : ['All Courses'],
-        targetRoles: ['student', 'parent']
+        targetRoles: ['student', 'parent', 'teacher']
       });
       setToastMessage(`✓ Weekly timetable for ${selectedAddCourse} saved successfully! (${newLecsToAdd.length} lectures scheduled)`);
     } else {

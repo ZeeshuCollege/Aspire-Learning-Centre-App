@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Calendar, FileText, BookOpen, ChevronRight, Clock, CheckCircle2 } from 'lucide-react';
 import { useDataSync } from '../../lib/syncEvents';
+import DashboardNoticeBoard from '../common/DashboardNoticeBoard';
 
-export default function StudentHome({ user, onNavigate, onOpenTestPaper }) {
+export default function StudentHome({ user, onNavigate, onOpenTestPaper, notices = [], onNoticeClick, onOpenNotifications }) {
   const loadTodayLecture = () => {
     try {
       const timetable = JSON.parse(localStorage.getItem('aspire_admin_timetable') || '[]');
@@ -290,6 +291,14 @@ export default function StudentHome({ user, onNavigate, onOpenTestPaper }) {
           })}
         </div>
       </div>
+
+      {/* Respective Notice Board */}
+      <DashboardNoticeBoard
+        notices={notices}
+        onNoticeClick={onNoticeClick}
+        onOpenAll={onOpenNotifications}
+        subtitle={user?.course ? `Updates & alerts for ${user.course}` : 'Latest updates & alerts for you'}
+      />
     </div>
   );
 }

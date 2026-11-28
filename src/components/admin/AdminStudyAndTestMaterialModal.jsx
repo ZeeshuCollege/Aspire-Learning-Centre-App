@@ -334,7 +334,7 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
         message: `${newMat.subject} (${newMat.chapter}) has been uploaded for ${newMat.course} students.`,
         category: 'Material',
         courses: newMat.course ? [newMat.course] : ['All Courses'],
-        targetRoles: ['student', 'parent']
+        targetRoles: ['student', 'parent', 'teacher']
       });
       setSuccessToast(`✓ Study Material "${newMat.title}" added successfully!`);
     } else if (activeSubCategory === 'question_paper') {
@@ -361,7 +361,7 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
         message: `${newTest.subject} (${newTest.duration}, ${newTest.maxMarks} marks) scheduled for ${newTest.course} on ${newTest.date}.`,
         category: 'Test',
         courses: newTest.course ? [newTest.course] : ['All Courses'],
-        targetRoles: ['student', 'parent'],
+        targetRoles: ['student', 'parent', 'teacher'],
         priority: 'high'
       });
       setSuccessToast(`✓ Question Paper "${newTest.title}" published successfully!`);
@@ -385,7 +385,7 @@ export default function AdminStudyAndTestMaterialModal({ isOpen, onClose, initia
         message: `Solutions for ${newSol.relatedPaper} (${newSol.subject}) uploaded for ${newSol.course}.`,
         category: 'Solution',
         courses: newSol.course ? [newSol.course] : ['All Courses'],
-        targetRoles: ['student', 'parent']
+        targetRoles: ['student', 'parent', 'teacher']
       });
       setSuccessToast(`✓ Solution "${newSol.title}" uploaded successfully!`);
     }

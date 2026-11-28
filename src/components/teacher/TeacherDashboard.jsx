@@ -1,7 +1,8 @@
 import React from 'react';
 import { PlusCircle, Users, Upload } from 'lucide-react';
+import DashboardNoticeBoard from '../common/DashboardNoticeBoard';
 
-export default function TeacherDashboard({ user, onNavigate, onOpenCreateTest, onOpenUploadMaterial }) {
+export default function TeacherDashboard({ user, onNavigate, onOpenCreateTest, onOpenUploadMaterial, notices = [], onNoticeClick, onOpenNotifications }) {
   return (
     <div className="view-transition-enter" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '16px', paddingBottom: '90px' }}>
       {/* Greeting Header - Sharp Architectural Alignment */}
@@ -195,6 +196,14 @@ export default function TeacherDashboard({ user, onNavigate, onOpenCreateTest, o
           </button>
         </div>
       </div>
+
+      {/* Respective Notice Board */}
+      <DashboardNoticeBoard
+        notices={notices}
+        onNoticeClick={onNoticeClick}
+        onOpenAll={onOpenNotifications}
+        subtitle="Institute announcements, tests & timetable updates"
+      />
     </div>
   );
 }

@@ -330,7 +330,7 @@ export default function AdminMarksModal({ isOpen, onClose }) {
         message: `Scores for ${activeTest.title} (${activeTest.subject}) are now published for ${targetCourse}.`,
         category: 'Marks',
         courses: [targetCourse],
-        targetRoles: ['student', 'parent'],
+        targetRoles: ['student', 'parent', 'teacher'],
         priority: 'high'
       });
 

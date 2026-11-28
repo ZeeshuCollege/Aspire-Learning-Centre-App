@@ -1,8 +1,9 @@
 import React from 'react';
 import { Calendar, BarChart2, DollarSign, ChevronRight } from 'lucide-react';
 import { DEFAULT_GREY_AVATAR } from '../../lib/mockData';
+import DashboardNoticeBoard from '../common/DashboardNoticeBoard';
 
-export default function ParentHome({ user, onNavigate, onOpenTestPaper }) {
+export default function ParentHome({ user, onNavigate, onOpenTestPaper, notices = [], onNoticeClick, onOpenNotifications }) {
   const child = user.linkedChild || {
     name: user.linkedChildName || 'Student',
     class: user.course || 'Enrolled Course',
@@ -145,6 +146,14 @@ export default function ParentHome({ user, onNavigate, onOpenTestPaper }) {
           );
         })}
       </div>
+
+      {/* Respective Notice Board */}
+      <DashboardNoticeBoard
+        notices={notices}
+        onNoticeClick={onNoticeClick}
+        onOpenAll={onOpenNotifications}
+        subtitle={`Updates & alerts for ${child.name}${child.class ? ` (${child.class})` : ''}`}
+      />
     </div>
   );
 }

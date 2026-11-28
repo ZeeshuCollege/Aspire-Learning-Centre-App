@@ -222,7 +222,7 @@ export default function AdminStudyMaterialsModal({ isOpen, onClose }) {
       message: `${newMat.subject} (${newMat.chapter}) has been uploaded for ${newMat.course} students.`,
       category: 'Material',
       courses: newMat.course ? [newMat.course] : ['All Courses'],
-      targetRoles: ['student', 'parent']
+      targetRoles: ['student', 'parent', 'teacher']
     });
 
     // Reset Form

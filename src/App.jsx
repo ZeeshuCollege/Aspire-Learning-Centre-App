@@ -28,6 +28,7 @@ import { openDocumentExternally } from './lib/cloudinaryStorage';
 import { loadDatabaseFromSupabase } from './lib/supabaseStorage';
 import { initFcmPushNotifications, syncFcmTokenWithUser } from './lib/fcmClient';
 import { registerServiceWorker, syncWebPushSubscription } from './lib/webPushClient';
+import { isNoticeForUser, resolveParentChildInfo } from './lib/noticeUtils';
 
 // Student Views
 import StudentHome from './components/student/StudentHome';
@@ -289,7 +290,15 @@ export default function App() {
   // Register & synchronize device FCM push token with active user role/course
   useEffect(() => {
     if (!isLoggedIn) return;
-    const activeUser = currentUser || getUserForRole(currentRole);
+    const rawUser = currentUser || getUserForRole(currentRole);
+    const activeUser = currentRole === 'parent'
+      ? {
+          ...rawUser,
+          linkedChild: rawUser?.linkedChild?.course
+            ? rawUser.linkedChild
+            : { ...(rawUser?.linkedChild || {}), ...resolveParentChildInfo(rawUser) }
+        }
+      : rawUser;
     initFcmPushNotifications(activeUser, currentRole, (pushNotification) => {
       loadDatabaseFromSupabase()
         .then((res) => {
@@ -312,128 +321,11 @@ export default function App() {
 
   const [classesSubTab, setClassesSubTab] = useState('schedule');
 
-  // Normalize course strings across all variations (JEE, NEET, MHT-CET, 9th, 10th, 11th, 12th)
-  const normalizeCourse = (raw) => {
-    if (!raw || typeof raw !== 'string') return '';
-    const s = raw.trim().toLowerCase();
-
-    // Specific competitive exams
-    if (s.includes('jee')) return 'jee';
-    if (s.includes('neet')) return 'neet';
-    if (s.includes('mht') || s.includes('cet')) return 'mht-cet';
-
-    // Standard school grades
-    if (s.includes('9th') || s === '9' || s.includes('std 9') || s.includes('class 9')) return '9th';
-    if (s.includes('10th') || s === '10' || s.includes('std 10') || s.includes('class 10')) return '10th';
-    if (s.includes('11th') || s === '11' || s.includes('std 11') || s.includes('class 11')) return '11th';
-    if (s.includes('12th') || s === '12' || s.includes('std 12') || s.includes('class 12')) return '12th';
-
-    return s.replace(/[^a-z0-9]/g, '');
-  };
-
-  // Filter notices strictly based on role, personal targeting, and enrolled course
-  const isNoticeForUser = (notice, user, role) => {
-    if (!notice) return false;
-    if (role === 'admin') return true;
-
-    // Optional role targeting (e.g. ['student', 'parent'])
-    if (Array.isArray(notice.targetRoles) && notice.targetRoles.length > 0) {
-      if (!notice.targetRoles.includes(role)) return false;
-    }
-
-    // Individual student/parent targeting (for personal attendance & fee alerts)
-    if (notice.targetStudentId !== undefined || notice.targetStudentEmail || notice.targetStudentName) {
-      const norm = (v) => String(v || '').trim().toLowerCase();
-      const targetId = notice.targetStudentId !== undefined ? String(notice.targetStudentId) : '';
-      const targetEmail = norm(notice.targetStudentEmail);
-      const targetName = norm(notice.targetStudentName);
-
-      if (role === 'student') {
-        const uId = user?.id !== undefined ? String(user.id) : '';
-        const uEmail = norm(user?.email);
-        const uName = norm(user?.name);
-        return Boolean(
-          (targetId && uId && targetId === uId) ||
-          (targetEmail && uEmail && targetEmail === uEmail) ||
-          (targetName && uName && targetName === uName)
-        );
-      }
-
-      if (role === 'parent') {
-        const childId = user?.linkedChild?.id !== undefined ? String(user.linkedChild.id) : (user?.studentId !== undefined ? String(user.studentId) : '');
-        const childEmail = norm(user?.linkedChild?.email || user?.studentEmail);
-        const childName = norm(user?.linkedChild?.name || user?.childName || user?.studentName);
-        if (childId || childEmail || childName) {
-          return Boolean(
-            (targetId && childId && targetId === childId) ||
-            (targetEmail && childEmail && targetEmail === childEmail) ||
-            (targetName && childName && targetName === childName)
-          );
-        }
-      }
-
-      if (role === 'teacher') {
-        return false;
-      }
-    }
-
-    // Teachers see general & academic institute notices
-    if (role === 'teacher') return true;
-
-    const targetCourses = notice.courses || notice.targetCourses;
-    // If no course restriction or set to All Courses, visible to everyone
-    if (!targetCourses || !Array.isArray(targetCourses) || targetCourses.length === 0) return true;
-    if (targetCourses.some(t => {
-      const s = String(t).trim().toLowerCase();
-      return s === 'all' || s === 'all courses' || s === 'all batches';
-    })) {
-      return true;
-    }
-
-    // Resolve user course strictly for students and parents
-    let userCourse = null;
-    if (role === 'student') {
-      userCourse = user?.course || user?.enrolledCourse;
-      if (!userCourse) {
-        try {
-          const savedProfile = JSON.parse(localStorage.getItem('aspire_student_profile') || '{}');
-          userCourse = savedProfile.course;
-        } catch (e) {}
-      }
-      if (!userCourse) {
-        userCourse = localStorage.getItem('aspire_user_course') || null;
-      }
-    } else if (role === 'parent') {
-      userCourse = user?.linkedChild?.course || user?.linkedChild?.class || user?.linkedChildCourse || user?.course;
-      if (!userCourse) {
-        try {
-          const savedProfile = JSON.parse(localStorage.getItem('aspire_parent_profile') || '{}');
-          userCourse = savedProfile.linkedChild?.course || savedProfile.linkedChild?.class || savedProfile.linkedChildCourse || savedProfile.course;
-        } catch (e) {}
-      }
-      if (!userCourse) {
-        userCourse = localStorage.getItem('aspire_parent_child_course') || localStorage.getItem('aspire_user_course') || null;
-      }
-    }
-
-    if (!userCourse) return false;
-
-    const userCoursesArray = Array.isArray(userCourse) ? userCourse : [userCourse];
-    const normalizedUserCourses = userCoursesArray.map(normalizeCourse).filter(Boolean);
-
-    if (normalizedUserCourses.length === 0) return false;
-
-    return targetCourses.some(target => {
-      const normTarget = normalizeCourse(target);
-      return normalizedUserCourses.includes(normTarget);
-    });
-  };
-
   const visibleNotices = notices.filter(n => isNoticeForUser(n, currentUser, currentRole));
   const unreadNoticesCount = visibleNotices.filter(n => !n.read).length;
 
   const handleMarkAllNoticesRead = () => {
-    setNotices(prev => prev.map(n => ({ ...n, read: true })));
+    setNotices(prev => prev.map(n => isNoticeForUser(n, currentUser, currentRole) ? { ...n, read: true } : n));
   };
 
   const navigateToNoticeSection = (noticeOrData, roleOverride) => {
@@ -861,6 +753,24 @@ export default function App() {
       rollNumber: userAuth.rollNumber || base.rollNumber,
       avatar: userAvatar
     };
+    if (matched.role === 'parent') {
+      const childInfo = resolveParentChildInfo(matched);
+      if (childInfo.id || childInfo.name || childInfo.email || childInfo.course) {
+        matched.linkedChild = {
+          ...(matched.linkedChild || {}),
+          ...(childInfo.id ? { id: childInfo.id } : {}),
+          ...(childInfo.name ? { name: matched.linkedChildName || matched.linkedChild?.name || childInfo.name } : {}),
+          ...(childInfo.email ? { email: childInfo.email } : {}),
+          ...(childInfo.course ? { course: childInfo.course, class: childInfo.course } : {})
+        };
+        if (childInfo.course) {
+          matched.course = matched.course || childInfo.course;
+          try {
+            localStorage.setItem('aspire_parent_child_course', childInfo.course);
+          } catch {}
+        }
+      }
+    }
     if (matched.course) {
       try {
         localStorage.setItem('aspire_user_course', matched.course);
@@ -874,6 +784,13 @@ export default function App() {
       localStorage.setItem('aspire_user_role', userAuth.role);
       localStorage.setItem(`aspire_${userAuth.role}_profile`, JSON.stringify(matched));
     } catch (e) {}
+    loadDatabaseFromSupabase()
+      .then((res) => {
+        if (res?.hydrated) {
+          window.dispatchEvent(new CustomEvent('aspire:cloud-notices-synced'));
+        }
+      })
+      .catch(() => {});
     setActiveTab('home');
     setTabHistory(['home']);
     tabHistoryRef.current = ['home'];
@@ -910,6 +827,9 @@ export default function App() {
           user={currentUser || mockUsers.student}
           onNavigate={handleStudentNavigate}
           onOpenTestPaper={handleOpenExternalDoc}
+          notices={visibleNotices}
+          onNoticeClick={handleNoticeClick}
+          onOpenNotifications={() => setIsNotificationsOpen(true)}
         />
       )
     },
@@ -955,6 +875,9 @@ export default function App() {
           onNavigate={handleTabChange}
           onOpenCreateTest={() => setIsCreateTestOpen(true)}
           onOpenUploadMaterial={() => setIsTeacherUploadOpen(true)}
+          notices={visibleNotices}
+          onNoticeClick={handleNoticeClick}
+          onOpenNotifications={() => setIsNotificationsOpen(true)}
         />
       )
     },
@@ -996,6 +919,9 @@ export default function App() {
           user={currentUser || mockUsers.parent}
           onNavigate={handleTabChange}
           onOpenTestPaper={handleOpenExternalDoc}
+          notices={visibleNotices}
+          onNoticeClick={handleNoticeClick}
+          onOpenNotifications={() => setIsNotificationsOpen(true)}
         />
       )
     },
