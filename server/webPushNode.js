@@ -1,9 +1,6 @@
-import { createRequire } from 'node:module';
+import { setVapidDetails, sendNotification } from 'web-push';
 import { createSupabaseServerClient, getSupabaseServerConfig } from './supabaseNode.js';
 import { doesRecipientMatchNotice } from './noticeTargeting.js';
-
-const require = createRequire(import.meta.url);
-const webpush = require('web-push');
 
 const WEB_PUSH_STATE_KEY = 'aspire_web_push_subs_v1';
 
@@ -137,7 +134,7 @@ export async function sendTargetedWebPushNotifications(payload = {}, env = proce
     return { sent: 0, matchedSubscriptions: 0, reason: 'No registered Web Push subscribers yet.' };
   }
 
-  webpush.setVapidDetails(cfg.subject, cfg.publicKey, cfg.privateKey);
+  setVapidDetails(cfg.subject, cfg.publicKey, cfg.privateKey);
 
   let sent = 0;
   let failed = 0;
@@ -157,7 +154,7 @@ export async function sendTargetedWebPushNotifications(payload = {}, env = proce
       });
 
       try {
-        await webpush.sendNotification(target.subscription, pushPayload, { TTL: 86400 });
+        await sendNotification(target.subscription, pushPayload, { TTL: 86400 });
         sent += 1;
       } catch (err) {
         failed += 1;

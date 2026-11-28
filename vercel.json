@@ -4,6 +4,18 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/webpush/register",
+      "destination": "/api/fcm/register?channel=webpush"
+    },
+    {
+      "source": "/api/webpush/send",
+      "destination": "/api/fcm/send?channel=webpush"
+    },
+    {
+      "source": "/api/webpush/status",
+      "destination": "/api/fcm/status?channel=webpush"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
