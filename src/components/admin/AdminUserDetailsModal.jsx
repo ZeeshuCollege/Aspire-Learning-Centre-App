@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   X, Mail, Phone, BookOpen, Heart, ShieldCheck,
   Copy, Check, ChevronRight, Trash2, Users, GraduationCap,
-  Award, DollarSign, CheckCircle2
+  Award, DollarSign
 } from 'lucide-react';
 import { getStoredFees, formatFeeFraction } from '../../lib/feeService';
 import { getUserPassword } from '../../lib/userAuthStore';
@@ -454,38 +454,24 @@ export default function AdminUserDetailsModal({
                 textTransform: 'uppercase',
                 letterSpacing: '0.04em'
               }}>
-                Academic Performance & Attendance
+                Academic Performance
               </span>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-                <div style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '10px',
-                  padding: '10px 12px'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#16a34a', marginBottom: '2px' }}>
-                    <CheckCircle2 size={14} />
-                    <span style={{ fontSize: '11px', fontWeight: 700 }}>Attendance</span>
-                  </div>
-                  <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--brand-900)' }}>
-                    {userData.attendance || (userData.overallAttendance ? `${userData.overallAttendance}%` : 'Present')}
-                  </div>
+              <div style={{
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '10px',
+                padding: '10px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#f59e0b' }}>
+                  <Award size={14} />
+                  <span style={{ fontSize: '11px', fontWeight: 700 }}>Score Average</span>
                 </div>
-
-                <div style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '10px',
-                  padding: '10px 12px'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#f59e0b', marginBottom: '2px' }}>
-                    <Award size={14} />
-                    <span style={{ fontSize: '11px', fontWeight: 700 }}>Score Average</span>
-                  </div>
-                  <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--brand-900)' }}>
-                    {userData.score || (userData.overallPerformance ? `${userData.overallPerformance}%` : '85%')}
-                  </div>
+                <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--brand-900)' }}>
+                  {userData.score || (userData.overallPerformance ? `${userData.overallPerformance}%` : '85%')}
                 </div>
               </div>
 
