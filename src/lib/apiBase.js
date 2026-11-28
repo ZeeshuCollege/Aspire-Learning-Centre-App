@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 
 const DEFAULT_NATIVE_ORIGIN = (
   import.meta.env.VITE_APP_BACKEND_ORIGIN ||
-  'https://aspire-learning-centre-app.netlify.app'
+  'https://aspire-learning-centre-app.vercel.app'
 ).replace(/\/$/, '');
 
 /**
