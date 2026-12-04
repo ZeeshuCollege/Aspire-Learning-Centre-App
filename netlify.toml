@@ -8,7 +8,10 @@
 
 [build.environment]
   # Specify Node.js runtime version
-  NODE_VERSION = "20"
+  NODE_VERSION = "22"
+  # Omit false-positive non-sensitive keys and client config paths from secrets scan
+  SECRETS_SCAN_OMIT_KEYS = "CLOUDINARY_BASE_FOLDER,FIREBASE_PROJECT_ID,CLOUDINARY_CLOUD_NAME"
+  SECRETS_SCAN_OMIT_PATHS = "android/app/google-services.json"
 
 [functions]
   directory = "netlify/functions"
